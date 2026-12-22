@@ -1,0 +1,7 @@
+* text=auto
+
+# Wrapper scripts break with the wrong line endings
+mvnw text eol=lf
+*.cmd text eol=crlf
+
+*.jar binary

@@ -1,0 +1,7 @@
+name: PacketAirdrop
+version: '${project.version}'
+main: org.aqqflwx.packetairdrop.PacketAirdropPlugin
+api-version: '1.21.4'
+description: Ивент «Аирдроп» с полностью пакетной сценой.
+authors: [ aqqflwx ]
+depend: [ packetevents ]

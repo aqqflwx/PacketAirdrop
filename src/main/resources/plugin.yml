@@ -5,6 +5,10 @@ api-version: '1.21.4'
 description: Ивент «Аирдроп» с полностью пакетной сценой.
 authors: [ aqqflwx ]
 depend: [ packetevents ]
+# The SQLite driver ships with Paper
+libraries:
+  - com.zaxxer:HikariCP:${hikaricp.version}
+  - org.postgresql:postgresql:${postgresql.version}
 
 permissions:
   packetairdrop.use:

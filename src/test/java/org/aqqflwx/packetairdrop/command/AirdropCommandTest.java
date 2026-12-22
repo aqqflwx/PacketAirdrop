@@ -270,6 +270,7 @@ class AirdropCommandTest {
                   rolls: { min: 1, max: 1 }
                   entries:
                     - %s
+                storage: { type: sqlite }
                 """.formatted(announce, String.join("\n    - ", entries)));
     }
 

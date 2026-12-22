@@ -8,6 +8,8 @@ import org.aqqflwx.packetairdrop.loot.LootEntry;
 import org.aqqflwx.packetairdrop.loot.Rarity;
 import org.aqqflwx.packetairdrop.message.MessageKey;
 import org.aqqflwx.packetairdrop.render.VisualSettings;
+import org.aqqflwx.packetairdrop.storage.StorageSettings;
+import org.aqqflwx.packetairdrop.storage.StorageType;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -20,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -35,7 +38,10 @@ class ConfigParserTest {
 
     private static final String VALID_ENTRY = "{ item: DIAMOND, amount: 4-12, weight: 40, rarity: RARE }";
 
-    private final ConfigParser parser = new ConfigParser(new FakeCatalog(), BundledConfig.messages());
+    /** The real environment must not affect the tests. */
+    private final Map<String, String> environment = new HashMap<>();
+    private final ConfigParser parser =
+            new ConfigParser(new FakeCatalog(), BundledConfig.messages(), environment::get);
 
     @Test
     void bundledConfigHasNoProblems() throws Exception {
@@ -81,7 +87,7 @@ class ConfigParserTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1, 54", "7, 7"})
+    @CsvSource({"1, 45", "7, 7"})
     void acceptsRollsWithinLimits(String min, String max) throws Exception {
         ConfigResult result = parse(min, max, "20", VALID_ENTRY);
 
@@ -90,7 +96,7 @@ class ConfigParserTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, 5", "1, 55", "9, 5", "many, 5"})
+    @CsvSource({"0, 5", "1, 46", "9, 5", "many, 5"})
     void badRollsFallBackToDefault(String min, String max) throws Exception {
         ConfigResult result = parse(min, max, "20", VALID_ENTRY);
 
@@ -178,6 +184,78 @@ class ConfigParserTest {
     }
 
     @Test
+    void sqliteIsTheDefaultStorage() {
+        YamlConfiguration config = BundledConfig.config();
+        assertEquals(StorageType.SQLITE, storage(config).type());
+
+        config.set("storage.type", "mysql");
+        ConfigResult badType = parser.parse(config, BundledConfig.messages());
+        assertEquals(StorageType.SQLITE, badType.config().storage().type());
+        assertSingleProblem(badType, "storage.type: ");
+
+        config.set("storage", null);
+        ConfigResult noSection = parser.parse(config, BundledConfig.messages());
+        assertEquals(StorageType.SQLITE, noSection.config().storage().type());
+        assertSingleProblem(noSection, "storage: ");
+    }
+
+    @Test
+    void readsPostgresqlSettings() throws Exception {
+        YamlConfiguration storage = new YamlConfiguration();
+        storage.loadFromString("""
+                type: PostgreSQL
+                postgresql: { host: db, port: 6000, database: a, username: b, password: c, pool-size: 1 }
+                """);
+        YamlConfiguration config = BundledConfig.config();
+        config.set("storage", storage);
+
+        assertEquals(new StorageSettings(StorageType.POSTGRESQL, "db", 6000, "a", "b", "c", 1), storage(config));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"host, ''", "host, 5", "port, 0", "port, 65536", "database, ' '", "username, ~", "pool-size, 0",
+            "pool-size, 33", "pool-size, many"})
+    void badPostgresqlValueFallsBackToDefault(String key, String value) throws Exception {
+        YamlConfiguration broken = new YamlConfiguration();
+        broken.loadFromString("value: " + value);
+        YamlConfiguration config = postgresql();
+        config.set("storage.postgresql." + key, broken.get("value"));
+
+        ConfigResult result = parser.parse(config, BundledConfig.messages());
+
+        assertEquals(new StorageSettings(StorageType.POSTGRESQL, "localhost", 5432, "airdrop", "airdrop", "", 4),
+                result.config().storage());
+        assertSingleProblem(result, "storage.postgresql." + key + ": ");
+    }
+
+    @Test
+    void passwordFromEnvironmentWins() {
+        YamlConfiguration config = postgresql();
+        config.set("storage.postgresql.password", "from file");
+        assertEquals("from file", storage(config).password());
+
+        environment.put("AIRDROP_DB_PASSWORD", "");
+        assertEquals("from file", storage(config).password());
+
+        environment.put("AIRDROP_DB_PASSWORD", "from environment");
+        assertEquals("from environment", storage(config).password());
+    }
+
+    @Test
+    void passwordNeverGetsIntoLogs() {
+        YamlConfiguration config = postgresql();
+        // YAML reads an unquoted password of digits as a number
+        config.set("storage.postgresql.password", 987654);
+
+        ConfigResult result = parser.parse(config, BundledConfig.messages());
+        assertSingleProblem(result, "storage.postgresql.password: ");
+        assertFalse(result.toString().contains("987654"), result::toString);
+
+        config.set("storage.postgresql.password", "987654");
+        assertFalse(parser.parse(config, BundledConfig.messages()).toString().contains("987654"));
+    }
+
+    @Test
     void oldMessagesSectionIsReported() {
         YamlConfiguration config = BundledConfig.config();
         config.set("messages.prefix", "old");
@@ -225,6 +303,18 @@ class ConfigParserTest {
                 .filter(path -> !messages.isConfigurationSection(path)).collect(Collectors.toSet()));
     }
 
+    private static YamlConfiguration postgresql() {
+        YamlConfiguration config = BundledConfig.config();
+        config.set("storage.type", "postgresql");
+        return config;
+    }
+
+    private StorageSettings storage(YamlConfiguration config) {
+        ConfigResult result = parser.parse(config, BundledConfig.messages());
+        assertEquals(List.of(), result.problems());
+        return result.config().storage();
+    }
+
     private ConfigResult parse(String minRolls, String maxRolls, String sealed, String... entries)
             throws InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
@@ -235,6 +325,7 @@ class ConfigParserTest {
                   rolls: { min: %s, max: %s }
                   entries:
                     - %s
+                storage: { type: sqlite }
                 """.formatted(sealed, minRolls, maxRolls, String.join("\n    - ", entries)));
         return parser.parse(yaml, BundledConfig.messages());
     }

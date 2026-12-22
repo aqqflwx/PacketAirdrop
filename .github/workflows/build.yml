@@ -18,3 +18,11 @@ jobs:
           java-version: 21
           cache: maven
       - run: ./mvnw --batch-mode clean verify
+      # Without Docker these tests skip themselves, which is fine on a developer's computer but not here
+      - name: Check that PostgreSQL tests really ran
+        run: |
+          summary=target/failsafe-reports/failsafe-summary.xml
+          if ! grep -q '<completed>[1-9]' "$summary" || ! grep -q '<skipped>0</skipped>' "$summary"; then
+            echo "::error::PostgreSQL tests were skipped, is Docker available?"
+            exit 1
+          fi

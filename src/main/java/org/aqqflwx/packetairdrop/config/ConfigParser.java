@@ -10,6 +10,8 @@ import org.aqqflwx.packetairdrop.loot.Rarity;
 import org.aqqflwx.packetairdrop.message.MessageKey;
 import org.aqqflwx.packetairdrop.message.Messages;
 import org.aqqflwx.packetairdrop.render.VisualSettings;
+import org.aqqflwx.packetairdrop.storage.StorageSettings;
+import org.aqqflwx.packetairdrop.storage.StorageType;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -26,13 +28,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Turns config.yml and messages.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases, visuals, rolls
- * and messages fall back to defaults, loot entries are skipped, and each case is reported with the path to the value.
+ * Turns config.yml and messages.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases,
+ * visuals, rolls, storage and messages fall back to defaults, loot entries are skipped, and each case is reported with
+ * the path to the value.
  */
 @RequiredArgsConstructor
 public final class ConfigParser {
@@ -48,15 +52,27 @@ public final class ConfigParser {
     private static final IntRange HEIGHT_LIMITS = new IntRange(15, 100);
 
     private static final IntRange DEFAULT_ROLLS = new IntRange(5, 9);
-    /** Slots in the largest chest menu. */
-    private static final int MAX_ROLLS = 54;
+    /** Slots in the loot menu, which has five rows. */
+    private static final int MAX_ROLLS = 45;
     private static final int MAX_ENCHANTMENT_LEVEL = 255;
+
+    private static final StorageSettings DEFAULT_STORAGE =
+            new StorageSettings(StorageType.SQLITE, "localhost", 5432, "airdrop", "airdrop", "", 4);
+    private static final int MAX_PORT = 65535;
+    private static final int MAX_POOL_SIZE = 32;
+    private static final String PASSWORD_VARIABLE = "AIRDROP_DB_PASSWORD";
 
     private static final Pattern AMOUNT = Pattern.compile("(\\d{1,4})(?:\\s*-\\s*(\\d{1,4}))?");
 
     private final ItemCatalog items;
     /** The messages.yml from the jar, the only place where default messages are written. */
     private final ConfigurationSection defaultMessages;
+    /** Returns the value of an environment variable or null. */
+    private final UnaryOperator<String> environment;
+
+    public ConfigParser(@NotNull ItemCatalog items, @NotNull ConfigurationSection defaultMessages) {
+        this(items, defaultMessages, System::getenv);
+    }
 
     /**
      * @throws InvalidConfigurationException if one of the files is not valid YAML.
@@ -85,13 +101,14 @@ public final class ConfigParser {
                 parseSeconds(root, "phases.open", DEFAULT_OPEN_SECONDS, problems));
         LootTable loot = new LootTable(parseRolls(root, problems), parseEntries(root, problems));
         VisualSettings visual = parseVisual(root, problems);
+        StorageSettings storage = parseStorage(root, problems);
         boolean debug = parseDebug(root, problems);
         if (root.contains("messages")) {
             problems.add("messages: this section has moved to messages.yml and is ignored here");
         }
         List<String> textProblems = new ArrayList<>();
         Messages messages = new Messages(parseTemplates(texts, textProblems), debug);
-        return new ConfigResult(new PluginConfig(phases, visual, loot, messages), Stream.concat(
+        return new ConfigResult(new PluginConfig(phases, visual, loot, messages, storage), Stream.concat(
                 problems.stream().map(problem -> "config.yml: " + problem),
                 textProblems.stream().map(problem -> "messages.yml: " + problem)).toList());
     }
@@ -245,6 +262,68 @@ public final class ConfigParser {
         problems.add(path + ": expected blocks from " + limits.min() + " to " + limits.max() + ", got "
                 + describe(value) + "; using " + fallback);
         return fallback;
+    }
+
+    private StorageSettings parseStorage(ConfigurationSection root, List<String> problems) {
+        if (root.getConfigurationSection("storage") == null) {
+            problems.add("storage: no such section; using defaults");
+            return DEFAULT_STORAGE;
+        }
+        // The other settings are not used with SQLite, so there is no point in complaining about them
+        return parseStorageType(root, problems) == StorageType.POSTGRESQL
+                ? parsePostgresql(root, problems) : DEFAULT_STORAGE;
+    }
+
+    private StorageType parseStorageType(ConfigurationSection root, List<String> problems) {
+        Object value = root.get("storage.type");
+        for (StorageType type : StorageType.values()) {
+            if (type.name().equalsIgnoreCase(String.valueOf(value))) {
+                return type;
+            }
+        }
+        problems.add("storage.type: expected sqlite or postgresql, got " + describe(value) + "; using sqlite");
+        return DEFAULT_STORAGE.type();
+    }
+
+    private StorageSettings parsePostgresql(ConfigurationSection root, List<String> problems) {
+        return new StorageSettings(StorageType.POSTGRESQL,
+                parseText(root, "storage.postgresql.host", DEFAULT_STORAGE.host(), problems),
+                parseNumber(root, "storage.postgresql.port", MAX_PORT, DEFAULT_STORAGE.port(), problems),
+                parseText(root, "storage.postgresql.database", DEFAULT_STORAGE.database(), problems),
+                parseText(root, "storage.postgresql.username", DEFAULT_STORAGE.username(), problems),
+                parsePassword(root, problems),
+                parseNumber(root, "storage.postgresql.pool-size", MAX_POOL_SIZE, DEFAULT_STORAGE.poolSize(), problems));
+    }
+
+    private String parseText(ConfigurationSection root, String path, String fallback, List<String> problems) {
+        Object value = root.get(path);
+        if (value instanceof String text && !text.isBlank()) {
+            return text;
+        }
+        problems.add(path + ": expected text, got " + describe(value) + "; using " + fallback);
+        return fallback;
+    }
+
+    private int parseNumber(ConfigurationSection root, String path, int max, int fallback, List<String> problems) {
+        Object value = root.get(path);
+        if (isIntBetween(value, 1, max)) {
+            return (int) value;
+        }
+        problems.add(path + ": expected a number from 1 to " + max + ", got " + describe(value) + "; using " + fallback);
+        return fallback;
+    }
+
+    /** Never puts the value into a problem: problems go to the log. */
+    private String parsePassword(ConfigurationSection root, List<String> problems) {
+        String fromEnvironment = environment.apply(PASSWORD_VARIABLE);
+        if (fromEnvironment != null && !fromEnvironment.isEmpty()) {
+            return fromEnvironment;
+        }
+        if (root.get("storage.postgresql.password") instanceof String password) {
+            return password;
+        }
+        problems.add("storage.postgresql.password: expected text in quotes; using an empty password");
+        return DEFAULT_STORAGE.password();
     }
 
     private boolean parseDebug(ConfigurationSection root, List<String> problems) {

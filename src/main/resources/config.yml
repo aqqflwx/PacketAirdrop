@@ -11,7 +11,7 @@ visual:
   shard-block: CRYING_OBSIDIAN
 
 loot:
-  # Сколько предметов выпадает за один ивент, от 1 до 54
+  # Сколько предметов выпадает за один ивент, от 1 до 45
   rolls: { min: 5, max: 9 }
   # amount — число или диапазон, не больше полного стака
   # weight — чем больше, тем чаще выпадает
@@ -26,6 +26,18 @@ loot:
       weight: 5
       rarity: LEGENDARY
       enchantments: { sharpness: 5, fire_aspect: 2 }
+
+# Где хранить историю ивентов и статистику игроков. Изменения действуют только после перезапуска сервера
+storage:
+  type: sqlite             # sqlite — файл airdrops.db рядом с этим конфигом, или postgresql
+  # Нужно только для postgresql. Одна база — на один сервер
+  postgresql:
+    host: localhost
+    port: 5432
+    database: airdrop
+    username: airdrop
+    password: ""           # переменная окружения AIRDROP_DB_PASSWORD важнее этой строки
+    pool-size: 4           # число соединений, от 1 до 32
 
 # Сообщать в чат обо всех фазах, писать в консоль число пакетов
 # и включить команду /airdrop phase <фаза> для администраторов

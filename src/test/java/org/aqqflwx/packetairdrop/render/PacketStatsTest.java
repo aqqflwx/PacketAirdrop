@@ -21,8 +21,8 @@ class PacketStatsTest {
     }
 
     @Test
-    void staysSilentWithoutViewers() {
-        assertEquals(Optional.empty(), play(0));
+    void saysWhenNobodyIsWatching() {
+        assertEquals(Optional.of("Scene has no viewers"), play(0));
     }
 
     private Optional<String> play(int viewers) {

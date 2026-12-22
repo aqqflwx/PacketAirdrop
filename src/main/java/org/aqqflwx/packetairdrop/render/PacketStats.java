@@ -20,7 +20,7 @@ final class PacketStats {
         sentThisSecond += packets;
     }
 
-    /** Must be called every tick. Returns a report when it is time for one and someone is watching. */
+    /** Must be called every tick. Returns a report when it is time for one. */
     @NotNull Optional<String> tick(int viewers) {
         ticks++;
         if (ticks % TICKS_PER_SECOND == 0) {
@@ -32,11 +32,11 @@ final class PacketStats {
         if (ticks < TICKS_PER_SECOND * REPORT_SECONDS) {
             return Optional.empty();
         }
-        String report = String.format(Locale.ROOT, "Scene packets per viewer: %.1f/s on average, %.0f in the busiest"
+        String report = viewers == 0 ? "Scene has no viewers" : String.format(Locale.ROOT, "Scene packets per viewer: %.1f/s on average, %.0f in the busiest"
                 + " second, viewers: %d", total / REPORT_SECONDS, busiest, viewers);
         ticks = 0;
         total = 0;
         busiest = 0;
-        return viewers == 0 ? Optional.empty() : Optional.of(report);
+        return Optional.of(report);
     }
 }

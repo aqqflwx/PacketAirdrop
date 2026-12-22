@@ -69,7 +69,7 @@ final class ViewerTracker {
             }
             // After a quick rejoin the player has a new connection, and the old one does not count
             boolean wasViewer = previous.get(player.getUniqueId()) == user;
-            if (canSee(player, user, wasViewer ? LEAVE_DISTANCE : ENTER_DISTANCE)) {
+            if (wasViewer ? isWithin(player, LEAVE_DISTANCE) : canJoin(player, user)) {
                 viewers.put(player.getUniqueId(), user);
                 if (!wasViewer) {
                     joined.add(user);
@@ -82,11 +82,17 @@ final class ViewerTracker {
         return new Changes(joined, left);
     }
 
-    private boolean canSee(Player player, User user, double distance) {
-        return player.getLocation().distanceSquared(center) <= distance * distance
-                // The client neither draws nor moves entities in a chunk it does not have
-                && player.isChunkSent(Chunk.getChunkKey(center))
+    private boolean canJoin(Player player, User user) {
+        return isWithin(player, ENTER_DISTANCE)
                 // Older clients cannot turn displays smoothly
-                && user.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_2);
+                && user.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_2)
+                // The client neither draws nor moves entities in a chunk it has not received yet.
+                // Player#isChunkSent is always false on Paper 1.21.4: it reads a vanilla field that Paper never fills.
+                // This method copies the whole set, so it is called last and only for those who are about to join.
+                && player.getSentChunkKeys().contains(Chunk.getChunkKey(center));
+    }
+
+    private boolean isWithin(Player player, double distance) {
+        return player.getLocation().distanceSquared(center) <= distance * distance;
     }
 }

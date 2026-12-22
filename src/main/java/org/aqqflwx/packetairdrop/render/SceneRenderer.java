@@ -56,6 +56,10 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
         debug = debugEnabled.getAsBoolean();
         scene = new ActiveScene(new SealedScene(airdrop.getDurations().ticks(phase)), new Location(world,
                 position.x() + 0.5, position.y() + SealedScene.CORE_HEIGHT, position.z() + 0.5));
+        if (debug) {
+            logger.info("Scene started in world '" + world.getName() + "' at " + position.x() + " " + position.y()
+                    + " " + position.z());
+        }
     }
 
     /** Must be called every tick, after the airdrop itself. */

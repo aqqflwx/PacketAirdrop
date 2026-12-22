@@ -5,7 +5,7 @@ import org.jetbrains.annotations.NotNull;
 /** The only source of phase lengths, both configurable and fixed. */
 public record PhaseDurations(int announceTicks, int sealedTicks, int openTicks) {
 
-    private static final int TICKS_PER_SECOND = 20;
+    public static final int TICKS_PER_SECOND = 20;
 
     public PhaseDurations {
         if (announceTicks < 1 || sealedTicks < 1 || openTicks < 1) {

@@ -39,6 +39,6 @@ public final class ChatAnnouncer implements AirdropListener {
     }
 
     private static int seconds(Airdrop airdrop, AirdropPhase phase) {
-        return airdrop.getDurations().ticks(phase) / 20;
+        return airdrop.getDurations().ticks(phase) / PhaseDurations.TICKS_PER_SECOND;
     }
 }

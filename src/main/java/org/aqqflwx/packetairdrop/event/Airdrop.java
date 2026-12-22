@@ -31,6 +31,22 @@ public final class Airdrop {
     @Getter
     private int phaseTick;
 
+    /**
+     * Ticks left until the given phase begins.
+     *
+     * @throws IllegalArgumentException if the phase has already begun or is never reached in normal play
+     */
+    public int ticksUntil(@NotNull AirdropPhase target) {
+        if (target.compareTo(phase) <= 0 || target == AirdropPhase.ABORTED) {
+            throw new IllegalArgumentException(target + " does not come after " + phase);
+        }
+        int ticks = durations.ticks(phase) - phaseTick;
+        for (AirdropPhase between = phase.next(); between != target; between = between.next()) {
+            ticks += durations.ticks(between);
+        }
+        return ticks;
+    }
+
     void enter(AirdropPhase phase) {
         this.phase = phase;
         phaseTick = 0;

@@ -1,7 +1,9 @@
 package org.aqqflwx.packetairdrop;
 
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.aqqflwx.packetairdrop.command.AirdropCommand;
+import org.aqqflwx.packetairdrop.config.ConfigHolder;
 import org.aqqflwx.packetairdrop.config.ConfigParser;
-import org.aqqflwx.packetairdrop.config.ConfigResult;
 import org.aqqflwx.packetairdrop.event.AirdropService;
 import org.aqqflwx.packetairdrop.event.ChatAnnouncer;
 import org.aqqflwx.packetairdrop.loot.BukkitItemCatalog;
@@ -19,19 +21,22 @@ public final class PacketAirdropPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        ConfigResult result;
+        ConfigHolder config = new ConfigHolder(new ConfigParser(new BukkitItemCatalog()),
+                new File(getDataFolder(), "config.yml"), getLogger());
         try {
-            result = new ConfigParser(new BukkitItemCatalog()).load(new File(getDataFolder(), "config.yml"));
+            config.load();
         } catch (IOException | InvalidConfigurationException e) {
             getLogger().severe("Cannot read config.yml, disabling the plugin: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        result.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
-        getLogger().info("Loaded " + result.config().loot().entries().size() + " loot entries");
 
         airdrops = new AirdropService(List.of(new ChatAnnouncer(getServer())), getLogger());
         getServer().getScheduler().runTaskTimer(this, airdrops::tick, 1, 1);
+
+        AirdropCommand command = new AirdropCommand(airdrops, config);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
+                event -> event.registrar().register(command.build(), "Ивент «Аирдроп»"));
     }
 
     @Override

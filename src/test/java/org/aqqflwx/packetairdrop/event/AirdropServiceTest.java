@@ -237,6 +237,20 @@ class AirdropServiceTest {
         assertEquals(first.getLoot(), service.getCurrent().getLoot());
     }
 
+    @Test
+    void ticksUntilMatchesTheActualNumberOfTicks() {
+        start();
+        Airdrop airdrop = service.getCurrent();
+        for (int left = 270; left > 0; left--) {
+            assertEquals(left, airdrop.ticksUntil(AirdropPhase.OPEN));
+            service.tick();
+        }
+
+        assertEquals(AirdropPhase.OPEN, airdrop.getPhase());
+        assertThrows(IllegalArgumentException.class, () -> airdrop.ticksUntil(AirdropPhase.OPEN));
+        assertThrows(IllegalArgumentException.class, () -> airdrop.ticksUntil(ABORTED));
+    }
+
     private AirdropService serviceWith(AirdropListener... listeners) {
         return new AirdropService(List.of(listeners), logger);
     }

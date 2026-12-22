@@ -1,0 +1,290 @@
+package org.aqqflwx.packetairdrop.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.tree.CommandNode;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.aqqflwx.packetairdrop.config.ConfigHolder;
+import org.aqqflwx.packetairdrop.config.ConfigParser;
+import org.aqqflwx.packetairdrop.event.Airdrop;
+import org.aqqflwx.packetairdrop.event.AirdropPhase;
+import org.aqqflwx.packetairdrop.event.AirdropPosition;
+import org.aqqflwx.packetairdrop.event.AirdropService;
+import org.aqqflwx.packetairdrop.loot.ItemCatalog;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AirdropCommandTest {
+
+    private static final String USE = "packetairdrop.use";
+    private static final String ADMIN = "packetairdrop.admin";
+    private static final String ENTRY = "{ item: DIAMOND, amount: 1, weight: 1, rarity: RARE }";
+    private static final String BAD_ENTRY = "{ item: DIAMOND, amount: 1, weight: 0, rarity: RARE }";
+
+    private final List<String> replies = new ArrayList<>();
+    private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+    private final CommandSourceStack player = source(playerWith(USE));
+    private final CommandSourceStack admin = source(playerWith(USE, ADMIN));
+    private final CommandSourceStack console = source(consoleSender());
+
+    @TempDir
+    private Path folder;
+    private AirdropService airdrops;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        Logger logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        writeConfig(10, ENTRY);
+        ConfigHolder config = new ConfigHolder(new ConfigParser(new AnyItemCatalog()),
+                folder.resolve("config.yml").toFile(), logger);
+        config.load();
+        airdrops = new AirdropService(List.of(), logger);
+        dispatcher.getRoot().addChild(new AirdropCommand(airdrops, config).build());
+    }
+
+    @Test
+    void adminSubcommandsAreVisibleOnlyToAdmins() {
+        assertEquals(List.of("reload", "start", "stop"), visibleSubcommands(admin));
+        assertEquals(List.of("reload", "start", "stop"), visibleSubcommands(console));
+        assertEquals(List.of(), visibleSubcommands(player));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"airdrop start here", "airdrop stop", "airdrop reload"})
+    void adminSubcommandsDoNotRunWithoutPermission(String command) throws Exception {
+        run(admin, "airdrop start here");
+        Airdrop airdrop = airdrops.getCurrent();
+        replies.clear();
+
+        assertThrows(CommandSyntaxException.class, () -> run(player, command));
+
+        assertSame(airdrop, airdrops.getCurrent());
+        assertEquals(List.of(), replies);
+    }
+
+    @Test
+    void statusNeedsPermission() {
+        assertThrows(CommandSyntaxException.class, () -> run(source(playerWith()), "airdrop"));
+    }
+
+    @Test
+    void statusSaysWhenThereIsNoAirdrop() throws Exception {
+        run(player, "airdrop");
+
+        assertEquals(List.of("Сейчас ивента нет"), replies);
+    }
+
+    @Test
+    void statusShowsPlacePhaseAndTime() throws Exception {
+        run(admin, "airdrop start here");
+
+        replies.clear();
+        run(player, "airdrop");
+        assertEquals(List.of("Мир arena, координаты -11 64 20. Фаза: предвестник. До открытия: 1 мин 21 с"), replies);
+
+        tickUntil(AirdropPhase.OPEN);
+        airdrops.tick();
+        replies.clear();
+        run(player, "airdrop");
+        assertEquals(List.of("Мир arena, координаты -11 64 20. Фаза: лут открыт. До закрытия: 30 с"), replies);
+
+        tickUntil(AirdropPhase.COLLAPSE);
+        replies.clear();
+        run(player, "airdrop");
+        assertEquals(List.of("Мир arena, координаты -11 64 20. Фаза: схлопывание"), replies);
+    }
+
+    @Test
+    void startHereUsesBlockWhereThePlayerStands() throws Exception {
+        assertEquals(1, run(admin, "airdrop start here"));
+
+        assertEquals(new AirdropPosition("arena", -11, 64, 20), airdrops.getCurrent().getPosition());
+    }
+
+    @Test
+    void secondStartIsRefused() throws Exception {
+        run(admin, "airdrop start here");
+        replies.clear();
+
+        assertEquals(0, run(admin, "airdrop start here"));
+
+        assertEquals(List.of("Ивент уже идёт"), replies);
+    }
+
+    @Test
+    void consoleCannotStartHere() throws Exception {
+        assertEquals(0, run(console, "airdrop start here"));
+
+        assertNull(airdrops.getCurrent());
+        assertEquals(List.of("Эту команду может выполнить только игрок: ивент запускается там, где он стоит"), replies);
+    }
+
+    @Test
+    void consoleCanRunEverythingElse() throws Exception {
+        run(admin, "airdrop start here");
+
+        assertEquals(1, run(console, "airdrop"));
+        assertEquals(1, run(console, "airdrop reload"));
+        assertEquals(1, run(console, "airdrop stop"));
+
+        assertNull(airdrops.getCurrent());
+        assertEquals(0, run(console, "airdrop stop"));
+    }
+
+    @Test
+    void reloadReportsCountsAndAffectsOnlyTheNextAirdrop() throws Exception {
+        run(admin, "airdrop start here");
+        Airdrop running = airdrops.getCurrent();
+        writeConfig(25, ENTRY, ENTRY, BAD_ENTRY);
+        replies.clear();
+
+        assertEquals(1, run(admin, "airdrop reload"));
+
+        assertEquals(List.of("Конфиг перечитан. Записей лута: 2, предупреждений: 1 (подробности в консоли)."
+                + " Идущий ивент закончится на старых настройках"), replies);
+        assertSame(running, airdrops.getCurrent());
+        assertEquals(200, running.getDurations().ticks(AirdropPhase.ANNOUNCED));
+
+        run(admin, "airdrop stop");
+        run(admin, "airdrop start here");
+        assertEquals(500, airdrops.getCurrent().getDurations().ticks(AirdropPhase.ANNOUNCED));
+    }
+
+    @Test
+    void brokenYamlKeepsTheOldConfigAndIsShownToTheSender() throws Exception {
+        Files.writeString(folder.resolve("config.yml"), "phases: { announce: 25\nloot:");
+
+        assertEquals(0, run(admin, "airdrop reload"));
+
+        assertEquals(1, replies.size());
+        assertTrue(replies.getFirst().startsWith("config.yml не прочитан, работает прежний конфиг. "));
+        assertTrue(replies.getFirst().contains("line 2"), replies::getFirst);
+        run(admin, "airdrop start here");
+        assertEquals(200, airdrops.getCurrent().getDurations().ticks(AirdropPhase.ANNOUNCED));
+    }
+
+    @Test
+    void startIsRefusedWithoutUsableLoot() throws Exception {
+        writeConfig(10, BAD_ENTRY);
+        run(admin, "airdrop reload");
+
+        assertEquals(0, run(admin, "airdrop start here"));
+
+        assertNull(airdrops.getCurrent());
+    }
+
+    private int run(CommandSourceStack source, String command) throws CommandSyntaxException {
+        return dispatcher.execute(command, source);
+    }
+
+    /** Filters the tree the way the server does before sending it to a client, which builds suggestions from it. */
+    private List<String> visibleSubcommands(CommandSourceStack source) {
+        return dispatcher.getRoot().getChild("airdrop").getChildren().stream()
+                .filter(node -> node.canUse(source)).map(CommandNode::getName).sorted().toList();
+    }
+
+    private void tickUntil(AirdropPhase phase) {
+        while (airdrops.getCurrent().getPhase() != phase) {
+            airdrops.tick();
+            assertNotNull(airdrops.getCurrent(), () -> phase + " was never reached");
+        }
+    }
+
+    private void writeConfig(int announce, String... entries) throws IOException {
+        Files.writeString(folder.resolve("config.yml"), """
+                phases: { announce: %d, sealed: 60, open: 30 }
+                loot:
+                  rolls: { min: 1, max: 1 }
+                  entries:
+                    - %s
+                """.formatted(announce, String.join("\n    - ", entries)));
+    }
+
+    private CommandSourceStack source(CommandSender sender) {
+        return fake(CommandSourceStack.class, (method, args) -> switch (method) {
+            case "getSender" -> sender;
+            case "getExecutor" -> sender instanceof Player ? sender : null;
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private Player playerWith(String... permissions) {
+        World world = fake(World.class, (method, args) -> {
+            if (method.equals("getName")) {
+                return "arena";
+            }
+            throw new UnsupportedOperationException(method);
+        });
+        return fake(Player.class, (method, args) -> switch (method) {
+            case "hasPermission" -> Set.of(permissions).contains((String) args[0]);
+            case "getWorld" -> world;
+            case "getLocation" -> new Location(world, -10.5, 64.0, 20.5);
+            case "sendMessage" -> reply(args);
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private ConsoleCommandSender consoleSender() {
+        return fake(ConsoleCommandSender.class, (method, args) -> switch (method) {
+            case "hasPermission" -> true;
+            case "sendMessage" -> reply(args);
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private Object reply(Object[] args) {
+        replies.add(PlainTextComponentSerializer.plainText().serialize((Component) args[0]));
+        return null;
+    }
+
+    private static <T> T fake(Class<T> type, Answers answers) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> answers.answer(method.getName(), args)));
+    }
+
+    private interface Answers {
+        Object answer(String method, Object[] args);
+    }
+
+    private static final class AnyItemCatalog implements ItemCatalog {
+
+        @Override
+        public OptionalInt maxStackSize(NamespacedKey item) {
+            return OptionalInt.of(64);
+        }
+
+        @Override
+        public boolean hasEnchantment(NamespacedKey enchantment) {
+            return true;
+        }
+    }
+}

@@ -20,8 +20,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 final class ClickTarget {
 
-    private static final float WIDTH = 3.2f;
-    private static final float HEIGHT = 2.8f;
+    private static final float WIDTH = 1.6f;
+    /** Below the eyes of a standing player: whoever stands in the capsule can still use items and hit others. */
+    private static final float HEIGHT = 1.5f;
 
     @Getter
     private final int entityId = SpigotReflectionUtil.generateEntityId();

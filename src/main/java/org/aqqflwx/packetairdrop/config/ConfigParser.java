@@ -52,8 +52,6 @@ public final class ConfigParser {
     private static final IntRange HEIGHT_LIMITS = new IntRange(15, 100);
 
     private static final IntRange DEFAULT_ROLLS = new IntRange(5, 9);
-    /** Slots in the loot menu, which has five rows. */
-    private static final int MAX_ROLLS = 45;
     private static final int MAX_ENCHANTMENT_LEVEL = 255;
 
     private static final StorageSettings DEFAULT_STORAGE =
@@ -126,10 +124,10 @@ public final class ConfigParser {
     private IntRange parseRolls(ConfigurationSection root, List<String> problems) {
         Object min = root.get("loot.rolls.min");
         Object max = root.get("loot.rolls.max");
-        if (isIntBetween(min, 1, MAX_ROLLS) && isIntBetween(max, 1, MAX_ROLLS) && (int) min <= (int) max) {
+        if (isIntBetween(min, 1, LootTable.MAX_ROLLS) && isIntBetween(max, 1, LootTable.MAX_ROLLS) && (int) min <= (int) max) {
             return new IntRange((int) min, (int) max);
         }
-        problems.add("loot.rolls: expected min and max from 1 to " + MAX_ROLLS + " with min not above max, got min "
+        problems.add("loot.rolls: expected min and max from 1 to " + LootTable.MAX_ROLLS + " with min not above max, got min "
                 + describe(min) + " and max " + describe(max) + "; using " + DEFAULT_ROLLS.min() + " and "
                 + DEFAULT_ROLLS.max());
         return DEFAULT_ROLLS;

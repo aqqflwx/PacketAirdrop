@@ -16,13 +16,18 @@ import org.aqqflwx.packetairdrop.scene.Piece;
 import org.aqqflwx.packetairdrop.scene.PieceKind;
 import org.aqqflwx.packetairdrop.scene.RiftScene;
 import org.aqqflwx.packetairdrop.scene.SceneProgress;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Registry;
 import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.RayTraceResult;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -61,8 +66,9 @@ final class ActiveScene {
     private final Map<Integer, VirtualDisplay> displays = new HashMap<>();
     private final PacketStats stats = new PacketStats();
 
-    /** Players who clicked since the last tick. A set, because one click may come as several packets. */
+    /** Players who clicked since the last tick. Sets, because one click may come as several packets. */
     private final Set<UUID> clicks = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> attacks = ConcurrentHashMap.newKeySet();
     /** Null unless the airdrop is open. Read from network threads. */
     private volatile ClickTarget clickTarget;
 
@@ -144,22 +150,43 @@ final class ActiveScene {
     }
 
     /** Called from network threads. Returns whether the click was meant for this scene. */
-    boolean click(@NotNull UUID player, int entityId) {
+    boolean click(@NotNull UUID player, int entityId, boolean attack) {
         ClickTarget target = clickTarget;
         if (target == null || target.getEntityId() != entityId) {
             return false;
         }
-        clicks.add(player);
+        (attack ? attacks : clicks).add(player);
         return true;
     }
 
     private void handleClicks() {
         for (Viewer viewer : List.copyOf(tracker.viewers())) {
-            if (clicks.remove(viewer.player().getUniqueId()) && clickTarget != null) {
+            UUID id = viewer.player().getUniqueId();
+            if (attacks.remove(id)) {
+                attackThrough(viewer.player());
+            }
+            if (clicks.remove(id) && clickTarget != null) {
                 onClick.accept(viewer.player());
             }
         }
+        attacks.clear();
         clicks.clear();
+    }
+
+    /** The box must not shield anyone: a hit on it goes to the player behind it, as if the box were not there. */
+    private void attackThrough(Player attacker) {
+        AttributeInstance reach = attacker.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        if (reach == null || attacker.isDead() || attacker.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        Location eyes = attacker.getEyeLocation();
+        RayTraceResult hit = attacker.getWorld().rayTrace(eyes, eyes.getDirection(), reach.getValue(),
+                FluidCollisionMode.NEVER, true, 0,
+                entity -> entity instanceof Player target && target != attacker && attacker.canSee(target)
+                        && target.getGameMode() != GameMode.SPECTATOR);
+        if (hit != null && hit.getHitEntity() != null) {
+            attacker.attack(hit.getHitEntity());
+        }
     }
 
     /** The box exists only while there is something to take. */

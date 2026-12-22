@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * One menu shared by everyone. It holds only icons that say nothing about the loot, not even in hidden data,
@@ -37,7 +38,8 @@ final class LootMenu implements InventoryHolder {
 
     LootMenu(@NotNull Airdrop airdrop, @NotNull Messages messages) {
         airdropId = airdrop.getId();
-        layout = new LootLayout(airdrop.getLoot().size(), ICONS.size(), airdrop.getSeed());
+        // Not the seed of the airdrop: the loot was rolled from it, and the two must have nothing in common
+        layout = new LootLayout(airdrop.getLoot().size(), ICONS.size(), ThreadLocalRandom.current().nextLong());
         inventory = Bukkit.createInventory(this, LootLayout.SIZE, messages.text(MessageKey.MENU_TITLE));
         layout.cells().forEach((slot, cell) -> {
             if (!airdrop.isTaken(cell.lootIndex())) {

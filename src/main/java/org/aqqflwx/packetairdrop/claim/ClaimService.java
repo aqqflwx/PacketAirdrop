@@ -38,14 +38,14 @@ public final class ClaimService {
         if (cooldown.isActive(receiver.id())) {
             return ClaimResult.TOO_FAST;
         }
-        RolledLoot loot = airdrop.getLoot().get(lootIndex);
-        if (!receiver.hasSpaceFor(loot)) {
+        if (!receiver.hasEmptySlot()) {
             return ClaimResult.NO_SPACE;
         }
         if (!airdrops.take(lootIndex)) {
             return ClaimResult.TAKEN;
         }
         cooldown.start(receiver.id());
+        RolledLoot loot = airdrop.getLoot().get(lootIndex);
         try {
             receiver.give(loot);
         } catch (RuntimeException e) {

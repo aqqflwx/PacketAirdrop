@@ -92,6 +92,16 @@ class ClaimServiceTest {
     }
 
     @Test
+    void fullInventoryGetsTheSameAnswerForEveryItem() {
+        alice.hasSpace = false;
+
+        for (int index = 0; index < airdrop.getLoot().size(); index++) {
+            assertEquals(ClaimResult.NO_SPACE, claim(alice, index));
+        }
+        assertNothingGiven();
+    }
+
+    @Test
     void farPlayerGetsNothing() {
         alice.near = false;
 
@@ -231,7 +241,7 @@ class ClaimServiceTest {
         }
 
         @Override
-        public boolean hasSpaceFor(RolledLoot loot) {
+        public boolean hasEmptySlot() {
             return hasSpace;
         }
 

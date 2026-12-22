@@ -1,5 +1,6 @@
 package org.aqqflwx.packetairdrop.claim;
 
+import org.aqqflwx.packetairdrop.loot.LootTable;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -13,7 +14,7 @@ import java.util.Random;
 /** Scatters loot over the menu. Neither the slot nor the icon depends on what is hidden there. */
 final class LootLayout {
 
-    static final int SIZE = 5 * 9;
+    static final int SIZE = LootTable.MAX_ROLLS;
 
     /** @param icon number of the icon that hides the item */
     record Cell(int lootIndex, int icon) {

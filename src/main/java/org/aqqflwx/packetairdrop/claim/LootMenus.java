@@ -44,7 +44,8 @@ public final class LootMenus implements AirdropListener, Listener {
         if (previous != null) {
             previous.closeForAll();
         }
-        if (phase == AirdropPhase.OPEN) {
+        // Another plugin could have stopped the airdrop while menus were closing
+        if (airdrop.getPhase() == AirdropPhase.OPEN) {
             menu = new LootMenu(airdrop, messages.get());
             this.airdrop = airdrop;
         }
@@ -97,11 +98,12 @@ public final class LootMenus implements AirdropListener, Listener {
         if (lootIndex.isEmpty() || clicked.getInventory().getItem(slot) == null) {
             return;
         }
+        Airdrop opened = airdrop;
         ClaimResult result = claims.claim(new PlayerReceiver(player), clicked.airdropId(), lootIndex.getAsInt());
         switch (result) {
             case CLAIMED -> {
                 clicked.clear(slot);
-                confirm(player, airdrop.getLoot().get(lootIndex.getAsInt()));
+                confirm(player, opened.getLoot().get(lootIndex.getAsInt()));
             }
             case TAKEN -> {
                 clicked.clear(slot);

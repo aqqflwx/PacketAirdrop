@@ -15,8 +15,11 @@ public interface Receiver {
 
     boolean canReach(@NotNull AirdropPosition position);
 
-    /** Whether the whole stack fits into the inventory. */
-    boolean hasSpaceFor(@NotNull RolledLoot loot);
+    /**
+     * Whether the inventory has an empty slot, which is enough for any loot. Deliberately knows nothing about the item:
+     * otherwise a player with a full inventory could find out what is hidden by watching which clicks are refused.
+     */
+    boolean hasEmptySlot();
 
     void give(@NotNull RolledLoot loot);
 }

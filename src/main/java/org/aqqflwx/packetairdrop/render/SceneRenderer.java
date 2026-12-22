@@ -79,8 +79,12 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
     public void onPacketReceive(PacketReceiveEvent event) {
         ActiveScene current = scene;
         UUID player = event.getUser().getUUID();
-        if (current != null && player != null && event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY
-                && current.click(player, new WrapperPlayClientInteractEntity(event).getEntityId())) {
+        if (current == null || player == null || event.getPacketType() != PacketType.Play.Client.INTERACT_ENTITY) {
+            return;
+        }
+        WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
+        boolean attack = packet.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK;
+        if (current.click(player, packet.getEntityId(), attack)) {
             event.setCancelled(true);
         }
     }

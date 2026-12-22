@@ -38,7 +38,6 @@ public final class ChatAnnouncer implements AirdropListener {
             case ABORTED -> broadcast(snapshot, MessageKey.ABORTED, airdrop);
             case RIFT -> debug(snapshot, MessageKey.DEBUG_RIFT, airdrop);
             case FALLING -> debug(snapshot, MessageKey.DEBUG_FALLING, airdrop);
-            case HOVER -> debug(snapshot, MessageKey.DEBUG_HOVER, airdrop);
             case IMPACT -> debug(snapshot, MessageKey.DEBUG_IMPACT, airdrop);
             case BLOOM -> debug(snapshot, MessageKey.DEBUG_BLOOM, airdrop);
             case COLLAPSE -> debug(snapshot, MessageKey.DEBUG_COLLAPSE, airdrop);

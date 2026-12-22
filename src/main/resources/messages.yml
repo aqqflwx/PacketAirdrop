@@ -18,7 +18,6 @@ broadcast:
 debug:
   rift: 'Разлом открылся'
   falling: 'Капсула падает'
-  hover: 'Капсула зависла над землёй'
   impact: 'Удар'
   bloom: 'Капсула раскрывается'
   collapse: 'Капсула схлопывается'
@@ -51,7 +50,6 @@ phase-names:
   announced: 'предвестник'
   rift: 'разлом'
   falling: 'падение'
-  hover: 'зависание'
   impact: 'удар'
   sealed: 'печать'
   bloom: 'раскрытие'

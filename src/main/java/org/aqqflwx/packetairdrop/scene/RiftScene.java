@@ -86,13 +86,8 @@ public final class RiftScene {
                     cues.add(Cue.at(Cue.Type.FALLS, capsule.height(phase, tick), 1));
                 }
             }
-            case HOVER -> {
-                if (tick == 0) {
-                    cues.add(Cue.at(Cue.Type.FREEZES, 0, 1));
-                }
-            }
             case IMPACT -> {
-                if (tick == Capsule.HIT_TICK) {
+                if (tick == 0) {
                     cues.add(Cue.at(Cue.Type.HITS, 0, 1));
                 }
                 if (tick == Shards.SPREAD_TICK) {
@@ -159,11 +154,9 @@ public final class RiftScene {
     }
 
     private int turningTicks(AirdropPhase phase, int tick) {
-        int ticks = phase == AirdropPhase.HOVER ? 0 : tick;
+        int ticks = tick;
         for (AirdropPhase past = AirdropPhase.ANNOUNCED; past != phase; past = past.next()) {
-            if (past != AirdropPhase.HOVER) {
-                ticks += durations.ticks(past);
-            }
+            ticks += durations.ticks(past);
         }
         return ticks;
     }

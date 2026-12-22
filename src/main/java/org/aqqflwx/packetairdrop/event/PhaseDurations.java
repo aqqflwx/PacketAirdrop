@@ -25,7 +25,6 @@ public record PhaseDurations(int announceTicks, int sealedTicks, int openTicks) 
         return switch (phase) {
             case ANNOUNCED -> announceTicks;
             case RIFT, FALLING -> 60;
-            case HOVER -> 20;
             case IMPACT -> 30;
             case SEALED -> sealedTicks;
             case BLOOM, COLLAPSE -> 40;

@@ -78,8 +78,8 @@ class AirdropServiceTest {
             service.tick();
         }
 
-        assertEquals(List.of("0 ANNOUNCED", "20 RIFT", "80 FALLING", "140 HOVER", "160 IMPACT", "190 SEALED",
-                "230 BLOOM", "270 OPEN", "330 COLLAPSE", "370 FINISHED"), timeline);
+        assertEquals(List.of("0 ANNOUNCED", "20 RIFT", "80 FALLING", "140 IMPACT", "170 SEALED",
+                "210 BLOOM", "250 OPEN", "310 COLLAPSE", "350 FINISHED"), timeline);
     }
 
     @ParameterizedTest
@@ -241,7 +241,7 @@ class AirdropServiceTest {
     void ticksUntilMatchesTheActualNumberOfTicks() {
         start();
         Airdrop airdrop = service.getCurrent();
-        for (int left = 270; left > 0; left--) {
+        for (int left = 250; left > 0; left--) {
             assertEquals(left, airdrop.ticksUntil(AirdropPhase.OPEN));
             service.tick();
         }

@@ -20,10 +20,8 @@ final class Capsule {
 
     /** Height of the middle when the lower corner of the shell is stuck slightly into the ground. */
     static final float RESTING_HEIGHT = 0.85f;
-    private static final float HOVER_HEIGHT = 3 + RESTING_HEIGHT;
 
     static final int COCOON_CLOSED_TICK = 16;
-    static final int HIT_TICK = 3;
     static final int HEARTBEAT_PERIOD = 40;
     static final int SHELL_BREAKS_TICK = 6;
 
@@ -43,10 +41,8 @@ final class Capsule {
     float height(AirdropPhase phase, float tick) {
         return switch (phase) {
             case ANNOUNCED, RIFT -> riftHeight;
-            case FALLING -> lerp(riftHeight, HOVER_HEIGHT,
+            case FALLING -> lerp(riftHeight, RESTING_HEIGHT,
                     (float) Math.pow(progress(tick, COCOON_CLOSED_TICK, 60 - COCOON_CLOSED_TICK), 2.2));
-            case HOVER -> HOVER_HEIGHT;
-            case IMPACT -> lerp(HOVER_HEIGHT, RESTING_HEIGHT, Easing.in(progress(tick, 0, HIT_TICK)));
             default -> RESTING_HEIGHT;
         };
     }
@@ -64,12 +60,8 @@ final class Capsule {
                 addCore(pieces, moment, 4, 2, tick -> grown(tick, 8, 8), tick -> TIGHT_SHELL * grown(tick, 8, 8));
                 addTrail(pieces, moment);
             }
-            case HOVER -> {
-                addCore(pieces, moment, 4, 2, tick -> 1, tick -> TIGHT_SHELL);
-                addTrail(pieces, moment);
-            }
             case IMPACT -> {
-                addCore(pieces, moment, HIT_TICK, 0, tick -> 1,
+                addCore(pieces, moment, 3, 0, tick -> 1,
                         tick -> lerp(TIGHT_SHELL, 1, Easing.outBack(progress(tick, Shards.SPREAD_TICK, 12))));
                 addTrail(pieces, moment);
             }
@@ -112,7 +104,7 @@ final class Capsule {
                 tick -> cube(height(moment.phase(), tick), SHELL_SIZE * shell.at(tick))));
     }
 
-    /** Each link repeats the path of the capsule a little later. In {@code HOVER} they hang in the air. */
+    /** Each link repeats the path of the capsule a little later. */
     private void addTrail(List<Piece> pieces, Moment moment) {
         for (int link = 0; link < TRAIL_LENGTH; link++) {
             int delay = 2 * (link + 1);
@@ -125,8 +117,6 @@ final class Capsule {
                                 height(AirdropPhase.FALLING, tick - delay), width * grown(tick, 20, 10))));
                     }
                 }
-                case HOVER -> pieces.add(moment.still(index, PieceKind.TRAIL, 0, 0,
-                        streak(height(AirdropPhase.FALLING, 60 - delay), width)));
                 case IMPACT -> {
                     if (moment.tick() < 9) {
                         pieces.add(moment.moving(index, PieceKind.TRAIL, 0, 0, 3, 0, tick -> streak(

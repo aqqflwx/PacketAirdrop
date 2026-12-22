@@ -62,7 +62,6 @@ final class Effects {
             }
             case FALL_BEGINS -> sound(place, Sound.ITEM_TRIDENT_RIPTIDE_3, FAR * 2, 0.5f);
             case FALLS -> particles(Particle.DUST_COLOR_TRANSITION, place.add(0, 2, 0), 14, 0.35, 1.2, 0, VIOLET_DUST);
-            case FREEZES -> viewers.forEach(viewer -> viewer.player().stopSound(CATEGORY));
             case HITS -> {
                 sound(place, Sound.ENTITY_GENERIC_EXPLODE, FAR, 0.5f);
                 sound(place, Sound.ENTITY_WITHER_BREAK_BLOCK, FAR, 0.5f);

@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * A tick of a phase, with helpers that build pieces for it.
  *
- * @param turning how many ticks the scene has been turning since the airdrop began, {@code HOVER} excluded
+ * @param turning how many ticks the scene has been turning, that is, since the airdrop began
  */
 record Moment(@NotNull AirdropPhase phase, int tick, int duration, int turning) {
 
@@ -25,7 +25,7 @@ record Moment(@NotNull AirdropPhase phase, int tick, int duration, int turning) 
     }
 
     @NotNull Piece still(int index, @NotNull PieceKind kind, float yaw, float spin, @NotNull Transform transform) {
-        return new Piece(index, kind, yawNow(yaw, spin), spinNow(spin), transform, transform, 0);
+        return new Piece(index, kind, yawNow(yaw, spin), spin, transform, transform, 0);
     }
 
     /**
@@ -43,15 +43,11 @@ record Moment(@NotNull AirdropPhase phase, int tick, int duration, int turning) 
         if (from.equals(target)) {
             return still(index, kind, yaw, spin, target);
         }
-        return new Piece(index, kind, yawNow(yaw, spin), spinNow(spin),
+        return new Piece(index, kind, yawNow(yaw, spin), spin,
                 from.interpolate(target, (float) (tick - start) / (end - start)), target, end - tick);
     }
 
     private float yawNow(float yaw, float spin) {
         return Piece.wrapDegrees(yaw + spin * (turning % TURN_PERIOD));
-    }
-
-    private float spinNow(float spin) {
-        return phase == AirdropPhase.HOVER ? 0 : spin;
     }
 }

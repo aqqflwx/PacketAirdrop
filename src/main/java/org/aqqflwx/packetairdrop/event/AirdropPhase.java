@@ -7,7 +7,6 @@ public enum AirdropPhase {
     ANNOUNCED,
     RIFT,
     FALLING,
-    HOVER,
     IMPACT,
     SEALED,
     BLOOM,

@@ -86,7 +86,7 @@ public final class AirdropCommand {
         TagResolver place = messages.place(airdrop.getPosition());
         TagResolver phase = messages.phase(airdrop.getPhase());
         return switch (airdrop.getPhase()) {
-            case ANNOUNCED, RIFT, FALLING, HOVER, IMPACT, SEALED, BLOOM -> succeed(context,
+            case ANNOUNCED, RIFT, FALLING, IMPACT, SEALED, BLOOM -> succeed(context,
                     MessageKey.STATUS_BEFORE_OPEN, place, phase, messages.time(airdrop.ticksUntil(AirdropPhase.OPEN)));
             case OPEN -> succeed(context,
                     MessageKey.STATUS_OPEN, place, phase, messages.time(airdrop.ticksUntil(AirdropPhase.COLLAPSE)));

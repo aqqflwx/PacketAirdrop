@@ -92,7 +92,6 @@ public final class Messages {
             case ANNOUNCED -> MessageKey.PHASE_ANNOUNCED;
             case RIFT -> MessageKey.PHASE_RIFT;
             case FALLING -> MessageKey.PHASE_FALLING;
-            case HOVER -> MessageKey.PHASE_HOVER;
             case IMPACT -> MessageKey.PHASE_IMPACT;
             case SEALED -> MessageKey.PHASE_SEALED;
             case BLOOM -> MessageKey.PHASE_BLOOM;

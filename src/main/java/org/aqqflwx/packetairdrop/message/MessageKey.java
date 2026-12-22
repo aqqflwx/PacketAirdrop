@@ -15,7 +15,6 @@ public enum MessageKey {
 
     DEBUG_RIFT("debug.rift"),
     DEBUG_FALLING("debug.falling"),
-    DEBUG_HOVER("debug.hover"),
     DEBUG_IMPACT("debug.impact"),
     DEBUG_BLOOM("debug.bloom"),
     DEBUG_COLLAPSE("debug.collapse"),
@@ -42,7 +41,6 @@ public enum MessageKey {
     PHASE_ANNOUNCED("phase-names.announced"),
     PHASE_RIFT("phase-names.rift"),
     PHASE_FALLING("phase-names.falling"),
-    PHASE_HOVER("phase-names.hover"),
     PHASE_IMPACT("phase-names.impact"),
     PHASE_SEALED("phase-names.sealed"),
     PHASE_BLOOM("phase-names.bloom"),

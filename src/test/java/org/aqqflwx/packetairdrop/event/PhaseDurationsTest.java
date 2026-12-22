@@ -14,7 +14,7 @@ class PhaseDurationsTest {
 
     @ParameterizedTest
     @CsvSource({
-            "ANNOUNCED, 200", "RIFT, 60", "FALLING, 60", "HOVER, 20", "IMPACT, 30",
+            "ANNOUNCED, 200", "RIFT, 60", "FALLING, 60", "IMPACT, 30",
             "SEALED, 480", "BLOOM, 40", "OPEN, 600", "COLLAPSE, 40"
     })
     void returnsTicksOfPhase(AirdropPhase phase, int ticks) {

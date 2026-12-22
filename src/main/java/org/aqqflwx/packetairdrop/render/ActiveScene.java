@@ -74,9 +74,9 @@ final class ActiveScene {
         rebuild();
     }
 
-    /** The ground is read at the last moment: players may have built or dug there since the announcement. */
+    /** The ground is read right before the impact: players may have built or dug there since the announcement. */
     void phaseChanged(@NotNull AirdropPhase phase) {
-        boolean waveIsNear = phase == AirdropPhase.HOVER
+        boolean waveIsNear = phase == AirdropPhase.FALLING
                 || phase == AirdropPhase.IMPACT && ground.blocks().isEmpty();
         if (waveIsNear) {
             ground = Ground.read(world, airdrop.getPosition());

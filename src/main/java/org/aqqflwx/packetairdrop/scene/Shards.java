@@ -22,7 +22,7 @@ final class Shards {
     static final int DROP_TICKS = 12;
     /** A shard goes out this long before it drops. */
     static final int DIM_TICKS = 12;
-    static final int SPREAD_TICK = 9;
+    static final int SPREAD_TICK = 6;
     static final float ORBIT_RADIUS = 2.3f;
 
     private static final float RIFT_RADIUS = 8.5f;
@@ -52,8 +52,6 @@ final class Shards {
                         tick -> crown(1).interpolate(cocoon(number, capsule.height(moment.phase(), tick)),
                                         Easing.inBack(progress(tick, 0, Capsule.COCOON_CLOSED_TICK)))
                                 .turned(capsule.twist(moment.phase(), tick))));
-                case HOVER -> pieces.add(piece(moment, shard, PieceKind.SHARD, 4, 2,
-                        tick -> cocoon(number, capsule.height(moment.phase(), tick))));
                 case IMPACT -> pieces.add(piece(moment, shard, PieceKind.SHARD, 3, 0,
                         tick -> cocoon(number, capsule.height(moment.phase(), tick)).interpolate(orbiting(number),
                                 Easing.outBack(progress(tick, SPREAD_TICK, 18)))));

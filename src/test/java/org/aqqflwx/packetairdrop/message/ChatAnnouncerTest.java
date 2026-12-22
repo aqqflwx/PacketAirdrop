@@ -71,7 +71,7 @@ class ChatAnnouncerTest {
 
         playToTheEnd();
 
-        assertEquals(10, chat.size());
+        assertEquals(9, chat.size());
     }
 
     @Test

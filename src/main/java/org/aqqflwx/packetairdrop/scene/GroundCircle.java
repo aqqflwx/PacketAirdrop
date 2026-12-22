@@ -19,7 +19,7 @@ final class GroundCircle {
     static final float RADIUS = 5;
     private static final float TIGHT_RADIUS = 3.2f;
     private static final float SHOCK_RADIUS = 9;
-    static final int SHOCK_TICKS = 15;
+    private static final int SHOCK_TICKS = 13;
     private static final float HEIGHT = 0.025f;
     /** Almost flat: a thicker bar would show its dark sides. */
     private static final float THICKNESS = 0.01f;
@@ -37,12 +37,10 @@ final class GroundCircle {
                         ringBar(RADIUS, 1, 0.1f)));
                 case FALLING -> pieces.add(ring(moment, index, yaw, 10,
                         tick -> ringBar(lerp(RADIUS, TIGHT_RADIUS, Easing.in(progress(tick, 10, 50))), 1, 0.1f)));
-                case HOVER -> pieces.add(moment.still(index, PieceKind.RING, yaw, Moment.SPIN / 4,
-                        ringBar(TIGHT_RADIUS, 1, 0.1f)));
                 case IMPACT -> {
                     if (moment.tick() < SHOCK_TICKS) {
                         pieces.add(ring(moment, index, yaw, 3, tick -> {
-                            float spread = progress(tick, Capsule.HIT_TICK, SHOCK_TICKS - Capsule.HIT_TICK);
+                            float spread = progress(tick, 0, SHOCK_TICKS);
                             return ringBar(lerp(TIGHT_RADIUS, SHOCK_RADIUS, Easing.out(spread)), 1,
                                     lerp(0.25f, 0.01f, spread));
                         }));
@@ -63,8 +61,13 @@ final class GroundCircle {
                     }
                 }
                 case RIFT -> pieces.add(moment.still(index, PieceKind.STAR, yaw, -Moment.SPIN / 2, starBar(RADIUS, 1)));
-                case FALLING -> pieces.add(star(moment, index, yaw,
-                        tick -> starBar(lerp(RADIUS, 0.05f, Easing.in(progress(tick, 30, 30))), 1)));
+                case FALLING -> {
+                    // Gone before the copies of blocks appear, otherwise both would not fit into the entity budget
+                    if (moment.tick() < GroundWave.APPEAR_TICK) {
+                        pieces.add(star(moment, index, yaw, tick -> starBar(
+                                lerp(RADIUS, 0.05f, Easing.in(progress(tick, 24, GroundWave.APPEAR_TICK - 24))), 1)));
+                    }
+                }
                 default -> {
                 }
             }

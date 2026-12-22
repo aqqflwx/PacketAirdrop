@@ -111,7 +111,7 @@ class AirdropCommandTest {
 
         replies.clear();
         run(player, "airdrop");
-        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: предвестник. До открытия 1 мин. 21 сек."), replies);
+        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: предвестник. До открытия 1 мин. 20 сек."), replies);
 
         tickUntil(AirdropPhase.OPEN);
         airdrops.tick();

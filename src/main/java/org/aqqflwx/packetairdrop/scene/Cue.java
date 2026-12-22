@@ -20,8 +20,6 @@ public record Cue(@NotNull Type type, @NotNull Vector3fc offset, float strength)
         COCOON_CLOSES,
         FALL_BEGINS,
         FALLS,
-        /** Total silence before the impact. */
-        FREEZES,
         HITS,
         SHARDS_SPREAD,
         HEART_BEATS,

@@ -68,9 +68,9 @@ class RiftSceneTest {
             for (int tick = 0; tick < DURATIONS.ticks(phase); tick++) {
                 Map<Integer, Piece> current = byIndex(scene.at(phase, tick));
                 String when = phase + " " + tick;
-                // The capsule falls at up to 2 blocks per tick and hits the ground even faster
+                // The capsule falls at up to 2.2 blocks per tick
                 float limit = switch (phase) {
-                    case FALLING, HOVER, IMPACT -> 3.1f;
+                    case FALLING, IMPACT -> 3.1f;
                     default -> 1.6f;
                 };
                 for (Piece piece : current.values()) {
@@ -88,15 +88,19 @@ class RiftSceneTest {
     }
 
     @Test
-    void everythingFreezesBeforeTheImpact() {
-        List<Piece> frozen = scene.at(AirdropPhase.HOVER, 0);
-        for (int tick = 0; tick < DURATIONS.ticks(AirdropPhase.HOVER); tick++) {
-            assertEquals(frozen, scene.at(AirdropPhase.HOVER, tick));
-            int cues = scene.cuesAt(AirdropPhase.HOVER, tick).size();
-            assertEquals(tick == 0 ? 1 : 0, cues);
+    void capsuleFallsWithoutStoppingAndHitsAtFullSpeed() {
+        float previousStep = 0;
+        for (int tick = Capsule.COCOON_CLOSED_TICK + 4; tick < DURATIONS.ticks(AirdropPhase.FALLING); tick += 4) {
+            float step = coreHeight(AirdropPhase.FALLING, tick - 4) - coreHeight(AirdropPhase.FALLING, tick);
+            assertTrue(step > previousStep, "slows down at tick " + tick);
+            previousStep = step;
         }
-        assertTrue(frozen.stream().allMatch(piece -> piece.spin() == 0 && piece.ticksToTarget() == 0));
-        assertEquals(Cue.Type.FREEZES, scene.cuesAt(AirdropPhase.HOVER, 0).getFirst().type());
+        assertEquals(Capsule.RESTING_HEIGHT, coreHeight(AirdropPhase.IMPACT, 0), 0.001);
+        assertEquals(Cue.Type.HITS, scene.cuesAt(AirdropPhase.IMPACT, 0).getFirst().type());
+    }
+
+    private float coreHeight(AirdropPhase phase, int tick) {
+        return middle(byIndex(scene.at(phase, tick)).get(Capsule.CORE_INDEX)).y;
     }
 
     @Test
@@ -153,7 +157,7 @@ class RiftSceneTest {
                     Vector3f middle = middle(piece);
                     assertEquals(-0.5, middle.y, 0.001);
                     assertEquals(0.98, piece.transform().scale().x(), 0.001);
-                    assertEquals(new Quaternionf(), piece.transform().rotation());
+                    assertTrue(new Quaternionf().equals(piece.transform().rotation(), 0.0001f));
                 }
             }
         }

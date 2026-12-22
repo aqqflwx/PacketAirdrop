@@ -51,8 +51,8 @@ class ChatAnnouncerTest {
         playToTheEnd();
 
         assertEquals(List.of(
-                "🌏 Аирдроп ▶ Разлом откроется через 1 мин. Мир world, координаты 10 64 -20",
-                "🌏 Аирдроп ▶ Капсула упала и начнёт раскрываться через 1 мин 30 с. Координаты 10 64 -20",
+                "🌏 Аирдроп ▶ Разлом откроется через 1 мин. Мир world, координаты: [10 64 -20]",
+                "🌏 Аирдроп ▶ Капсула упала и начнёт раскрываться через 1 мин 30 с. Координаты: [10 64 -20]",
                 "🌏 Аирдроп ▶ Капсула открыта! Предметов: 4, до закрытия 45 с",
                 "🌏 Аирдроп ▶ Ивент завершён"), plain(chat));
     }
@@ -117,9 +117,11 @@ class ChatAnnouncerTest {
                 Component.text("▶ ", NamedTextColor.DARK_GRAY),
                 Component.text("Разлом откроется через ", TextColor.color(0xECE9F5)),
                 Component.text("1", TextColor.color(0xFFD54F)),
-                Component.text(" мин. Мир world, координаты ", TextColor.color(0xECE9F5)),
+                Component.text(" мин. Мир world, координаты: ", TextColor.color(0xECE9F5)),
+                Component.text("[", TextColor.color(0xFFD54F)),
                 Component.text("10 64 -20", TextColor.color(0xFFD54F))
-                        .clickEvent(ClickEvent.copyToClipboard("10 64 -20")));
+                        .clickEvent(ClickEvent.copyToClipboard("10 64 -20")),
+                Component.text("]", TextColor.color(0xFFD54F)));
         assertEquals(flat(expected), flat(chat.getFirst()));
     }
 

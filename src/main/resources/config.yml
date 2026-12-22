@@ -34,8 +34,8 @@ messages:
 
   # Видят все
   broadcast:
-    announced: 'Разлом откроется через <time>. Мир <world>, координаты <#FFD54F><position></#FFD54F>'
-    sealed: 'Капсула упала и начнёт раскрываться через <time>. Координаты <#FFD54F><position></#FFD54F>'
+    announced: 'Разлом откроется через <time>. Мир <world>, координаты: <#FFD54F>[<position>]</#FFD54F>'
+    sealed: 'Капсула упала и начнёт раскрываться через <time>. Координаты: <#FFD54F>[<position>]</#FFD54F>'
     open: 'Капсула открыта! Предметов: <#FFD54F><count></#FFD54F>, до закрытия <time>'
     finished: 'Ивент завершён'
     aborted: 'Ивент остановлен'
@@ -52,9 +52,9 @@ messages:
   # Ответы на команды. В status-* есть ещё <phase>
   command:
     status-none: 'Сейчас ивента нет'
-    status-before-open: 'Мир <world>, координаты <#FFD54F><position></#FFD54F>. Фаза: <phase>. До открытия <time>'
-    status-open: 'Мир <world>, координаты <#FFD54F><position></#FFD54F>. Фаза: <phase>. До закрытия <time>'
-    status-ending: 'Мир <world>, координаты <#FFD54F><position></#FFD54F>. Фаза: <phase>'
+    status-before-open: 'Мир <world>, координаты: <#FFD54F>[<position>]</#FFD54F>. Фаза: <phase>. До открытия <time>'
+    status-open: 'Мир <world>, координаты: <#FFD54F>[<position>]</#FFD54F>. Фаза: <phase>. До закрытия <time>'
+    status-ending: 'Мир <world>, координаты: <#FFD54F>[<position>]</#FFD54F>. Фаза: <phase>'
     started: 'Вы запустили ивент'
     already-running: '<#FF6B6B>Ивент уже идёт'
     no-loot: '<#FF6B6B>Ивент не запущен: в config.yml нет ни одной годной записи лута'

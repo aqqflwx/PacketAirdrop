@@ -110,18 +110,18 @@ class AirdropCommandTest {
 
         replies.clear();
         run(player, "airdrop");
-        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты -11 64 20. Фаза: предвестник. До открытия 1 мин 21 с"), replies);
+        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: предвестник. До открытия 1 мин 21 с"), replies);
 
         tickUntil(AirdropPhase.OPEN);
         airdrops.tick();
         replies.clear();
         run(player, "airdrop");
-        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты -11 64 20. Фаза: лут открыт. До закрытия 30 с"), replies);
+        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: лут открыт. До закрытия 30 с"), replies);
 
         tickUntil(AirdropPhase.COLLAPSE);
         replies.clear();
         run(player, "airdrop");
-        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты -11 64 20. Фаза: схлопывание"), replies);
+        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: схлопывание"), replies);
     }
 
     @Test

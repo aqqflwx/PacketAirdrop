@@ -49,15 +49,15 @@ command:
 
 # Меню капсулы. Под каждой иконкой случайная награда, до клика её не узнать
 menu:
-  title: '<#5A1E96>Капсула разлома'
-  prismarine-name: '<#9FDDC5>◀ Неопознанный предмет ▶'
-  amethyst-name: '<#B38EF3>◀ Неопознанный предмет ▶'
-  echo-name: '<#29A3B5>◀ Неопознанный предмет ▶'
+  title: '<black>⛓ | <underlined>Капсула</underlined> <underlined>разлома</underlined>'
+  prismarine-name: '<gradient:#6FBFA5:#D5FBEA:#6FBFA5>◀ Неопознанный предмет ▶</gradient>'
+  amethyst-name: '<gradient:#8F5BE8:#E6CCFF:#8F5BE8>◀ Неопознанный предмет ▶</gradient>'
+  echo-name: '<gradient:#1C8FA3:#5FE6EE:#1C8FA3>◀ Неопознанный предмет ▶</gradient>'
   # Каждая строка оформляется отдельно
   description: |-
-    <gray><italic>Внутри что-то едва слышно гудит.
+    <gray><italic> — Внутри что-то едва слышно гудит.
     <gray><italic>Разлом не говорит, что он принёс.
-  action: '<#FFD54F>► Нажмите, чтобы забрать'
+  action: '<#FFD54F>▶ Нажмите, чтобы забрать'
 
 # В done есть <item> и <amount>
 claim:

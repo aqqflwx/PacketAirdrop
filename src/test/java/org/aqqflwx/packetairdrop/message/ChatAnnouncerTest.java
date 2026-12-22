@@ -114,9 +114,21 @@ class ChatAnnouncerTest {
         List<Component> description = messages.itemLines(MessageKey.MENU_DESCRIPTION);
 
         assertEquals(2, description.size());
-        assertEquals(List.of("Внутри что-то едва слышно гудит.", "Разлом не говорит, что он принёс."), plain(description));
+        assertEquals(List.of(" — Внутри что-то едва слышно гудит.", "Разлом не говорит, что он принёс."), plain(description));
         texts.set("menu.description", "");
         assertEquals(List.of(), messages(false).itemLines(MessageKey.MENU_DESCRIPTION));
+    }
+
+    @Test
+    void menuTitleUnderlinesWordsButNotTheSpaceBetweenThem() {
+        Style black = Style.style(NamedTextColor.BLACK);
+        Component expected = Component.textOfChildren(
+                Component.text("⛓ | ", black),
+                Component.text("Капсула", black.decorate(TextDecoration.UNDERLINED)),
+                Component.text(" ", black),
+                Component.text("разлома", black.decorate(TextDecoration.UNDERLINED)));
+
+        assertEquals(flat(expected), flat(messages.text(MessageKey.MENU_TITLE)));
     }
 
     @Test

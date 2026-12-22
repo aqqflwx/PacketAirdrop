@@ -83,6 +83,7 @@ final class LootMenu implements InventoryHolder {
             lore.add(Component.empty());
             lore.addAll(messages.itemLines(MessageKey.MENU_ACTION));
             meta.lore(lore);
+            meta.setEnchantmentGlintOverride(true);
         });
         return item;
     }

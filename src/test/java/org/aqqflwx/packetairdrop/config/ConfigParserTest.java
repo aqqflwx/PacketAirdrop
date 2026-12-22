@@ -8,7 +8,6 @@ import org.aqqflwx.packetairdrop.loot.LootEntry;
 import org.aqqflwx.packetairdrop.loot.Rarity;
 import org.aqqflwx.packetairdrop.message.MessageKey;
 import org.bukkit.NamespacedKey;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -17,7 +16,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -36,11 +34,11 @@ class ConfigParserTest {
 
     private static final String VALID_ENTRY = "{ item: DIAMOND, amount: 4-12, weight: 40, rarity: RARE }";
 
-    private final ConfigParser parser = new ConfigParser(new FakeCatalog(), BundledConfig.yaml());
+    private final ConfigParser parser = new ConfigParser(new FakeCatalog(), BundledConfig.messages());
 
     @Test
     void bundledConfigHasNoProblems() throws Exception {
-        ConfigResult result = parser.load(new File("src/main/resources/config.yml"));
+        ConfigResult result = parser.load(BundledConfig.CONFIG, BundledConfig.MESSAGES);
 
         assertEquals(List.of(), result.problems());
         assertEquals(PhaseDurations.ofSeconds(60, 120, 90), result.config().phases());
@@ -56,7 +54,10 @@ class ConfigParserTest {
     void brokenYamlIsReportedToCaller(@TempDir Path folder) throws Exception {
         Path file = Files.writeString(folder.resolve("config.yml"), "phases: { announce: 60\nloot:");
 
-        assertThrows(InvalidConfigurationException.class, () -> parser.load(file.toFile()));
+        Exception config = assertThrows(InvalidConfigurationException.class,
+                () -> parser.load(file.toFile(), BundledConfig.MESSAGES));
+        assertTrue(config.getMessage().startsWith("config.yml: "), config::getMessage);
+        assertThrows(InvalidConfigurationException.class, () -> parser.load(BundledConfig.CONFIG, file.toFile()));
     }
 
     @ParameterizedTest
@@ -71,11 +72,11 @@ class ConfigParserTest {
 
     @Test
     void emptyConfigUsesDefaultsAndHasNoLoot() {
-        ConfigResult result = parser.parse(new YamlConfiguration());
+        ConfigResult result = parser.parse(new YamlConfiguration(), BundledConfig.messages());
 
         assertEquals(PhaseDurations.ofSeconds(60, 120, 90), result.config().phases());
         assertTrue(result.config().loot().isEmpty());
-        assertTrue(result.problems().contains("loot.entries: no usable entries, airdrops will not start"));
+        assertTrue(result.problems().contains("config.yml: loot.entries: no usable entries, airdrops will not start"));
     }
 
     @ParameterizedTest
@@ -146,48 +147,48 @@ class ConfigParserTest {
     }
 
     @Test
-    void missingMessagesSectionIsReportedOnce() {
-        ConfigResult result = parser.parse(new YamlConfiguration());
+    void oldMessagesSectionIsReported() {
+        YamlConfiguration config = BundledConfig.config();
+        config.set("messages.prefix", "old");
 
-        assertEquals(1, result.problems().stream().filter(problem -> problem.startsWith("messages")).count());
-        assertFalse(result.config().messages().isDebug());
+        assertSingleProblem(parser.parse(config, BundledConfig.messages()), "messages: ");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"5", "'§cкрасный'", "[a, b]", "~"})
     void badMessageFallsBackToDefault(String value) throws Exception {
-        YamlConfiguration yaml = BundledConfig.yaml();
         YamlConfiguration broken = new YamlConfiguration();
         broken.loadFromString("value: " + value);
-        yaml.set("messages.command.started", broken.get("value"));
+        YamlConfiguration messages = BundledConfig.messages();
+        messages.set("command.started", broken.get("value"));
 
-        assertSingleProblem(parser.parse(yaml), "messages.command.started: ");
+        assertSingleProblem(parser.parse(BundledConfig.config(), messages), "command.started: ");
     }
 
     @Test
     void emptyMessageIsAllowed() {
-        YamlConfiguration yaml = BundledConfig.yaml();
-        yaml.set("messages.command.started", "");
+        YamlConfiguration messages = BundledConfig.messages();
+        messages.set("command.started", "");
 
-        assertEquals(List.of(), parser.parse(yaml).problems());
+        assertEquals(List.of(), parser.parse(BundledConfig.config(), messages).problems());
     }
 
     @Test
     void readsDebug() {
-        YamlConfiguration yaml = BundledConfig.yaml();
-        yaml.set("debug", true);
-        assertTrue(parser.parse(yaml).config().messages().isDebug());
+        YamlConfiguration config = BundledConfig.config();
+        config.set("debug", true);
+        assertTrue(parser.parse(config, BundledConfig.messages()).config().messages().isDebug());
 
-        yaml.set("debug", "maybe");
-        ConfigResult result = parser.parse(yaml);
+        config.set("debug", "maybe");
+        ConfigResult result = parser.parse(config, BundledConfig.messages());
         assertFalse(result.config().messages().isDebug());
         assertSingleProblem(result, "debug: ");
     }
 
     @Test
-    void bundledConfigHasNoUnusedMessages() {
+    void bundledMessagesHaveNoUnusedTexts() {
         Set<String> used = Arrays.stream(MessageKey.values()).map(MessageKey::path).collect(Collectors.toSet());
-        ConfigurationSection messages = BundledConfig.yaml().getConfigurationSection("messages");
+        YamlConfiguration messages = BundledConfig.messages();
 
         assertEquals(used, messages.getKeys(true).stream()
                 .filter(path -> !messages.isConfigurationSection(path)).collect(Collectors.toSet()));
@@ -203,13 +204,12 @@ class ConfigParserTest {
                   entries:
                     - %s
                 """.formatted(sealed, minRolls, maxRolls, String.join("\n    - ", entries)));
-        yaml.set("messages", BundledConfig.yaml().getConfigurationSection("messages"));
-        return parser.parse(yaml);
+        return parser.parse(yaml, BundledConfig.messages());
     }
 
     private static void assertSingleProblem(ConfigResult result, String prefix) {
         assertEquals(1, result.problems().size(), () -> result.problems().toString());
-        assertTrue(result.problems().getFirst().startsWith(prefix), () -> result.problems().toString());
+        assertTrue(result.problems().getFirst().contains(".yml: " + prefix), () -> result.problems().toString());
     }
 
     private static final class FakeCatalog implements ItemCatalog {

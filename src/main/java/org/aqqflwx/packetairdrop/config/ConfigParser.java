@@ -27,9 +27,10 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
- * Turns config.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases, rolls and
+ * Turns config.yml and messages.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases, rolls and
  * messages fall back to defaults, loot entries are skipped, and each case is reported with the path to the value.
  */
 @RequiredArgsConstructor
@@ -48,27 +49,44 @@ public final class ConfigParser {
     private static final Pattern AMOUNT = Pattern.compile("(\\d{1,4})(?:\\s*-\\s*(\\d{1,4}))?");
 
     private final ItemCatalog items;
-    /** The config.yml from the jar, the only place where default messages are written. */
-    private final ConfigurationSection bundled;
+    /** The messages.yml from the jar, the only place where default messages are written. */
+    private final ConfigurationSection defaultMessages;
 
     /**
-     * @throws InvalidConfigurationException if the file is not valid YAML.
+     * @throws InvalidConfigurationException if one of the files is not valid YAML.
      *         {@link YamlConfiguration#loadConfiguration(File)} would log this and return an empty config
      */
-    public @NotNull ConfigResult load(@NotNull File file) throws IOException, InvalidConfigurationException {
-        YamlConfiguration yaml = new YamlConfiguration();
-        yaml.load(file);
-        return parse(yaml);
+    public @NotNull ConfigResult load(@NotNull File config, @NotNull File messages)
+            throws IOException, InvalidConfigurationException {
+        return parse(read(config), read(messages));
     }
 
-    public @NotNull ConfigResult parse(@NotNull ConfigurationSection root) {
+    private static YamlConfiguration read(File file) throws IOException, InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.load(file);
+        } catch (InvalidConfigurationException e) {
+            throw new InvalidConfigurationException(file.getName() + ": " + e.getMessage(), e);
+        }
+        return yaml;
+    }
+
+    public @NotNull ConfigResult parse(@NotNull ConfigurationSection root, @NotNull ConfigurationSection texts) {
         List<String> problems = new ArrayList<>();
         PhaseDurations phases = PhaseDurations.ofSeconds(
                 parseSeconds(root, "phases.announce", DEFAULT_ANNOUNCE_SECONDS, problems),
                 parseSeconds(root, "phases.sealed", DEFAULT_SEALED_SECONDS, problems),
                 parseSeconds(root, "phases.open", DEFAULT_OPEN_SECONDS, problems));
         LootTable loot = new LootTable(parseRolls(root, problems), parseEntries(root, problems));
-        return new ConfigResult(new PluginConfig(phases, loot, parseMessages(root, problems)), problems);
+        boolean debug = parseDebug(root, problems);
+        if (root.contains("messages")) {
+            problems.add("messages: this section has moved to messages.yml and is ignored here");
+        }
+        List<String> textProblems = new ArrayList<>();
+        Messages messages = new Messages(parseTemplates(texts, textProblems), debug);
+        return new ConfigResult(new PluginConfig(phases, loot, messages), Stream.concat(
+                problems.stream().map(problem -> "config.yml: " + problem),
+                textProblems.stream().map(problem -> "messages.yml: " + problem)).toList());
     }
 
     private int parseSeconds(ConfigurationSection root, String path, int fallback, List<String> problems) {
@@ -171,27 +189,19 @@ public final class ConfigParser {
         return enchantments;
     }
 
-    private Messages parseMessages(ConfigurationSection root, List<String> problems) {
-        // A config from an older version has no such section at all: one warning is enough
-        boolean hasSection = root.getConfigurationSection("messages") != null;
-        if (!hasSection) {
-            problems.add("messages: no such section; using default messages");
-        }
+    private Map<MessageKey, String> parseTemplates(ConfigurationSection texts, List<String> problems) {
         Map<MessageKey, String> templates = new EnumMap<>(MessageKey.class);
         for (MessageKey key : MessageKey.values()) {
-            String path = "messages." + key.path();
-            Object value = root.get(path);
+            Object value = texts.get(key.path());
             if (value instanceof String template && Messages.isValid(template)) {
                 templates.put(key, template);
-                continue;
-            }
-            templates.put(key, bundled.getString(path));
-            if (hasSection) {
-                problems.add(path + ": expected MiniMessage text in quotes, got " + describe(value)
+            } else {
+                templates.put(key, defaultMessages.getString(key.path()));
+                problems.add(key.path() + ": expected MiniMessage text in quotes, got " + describe(value)
                         + "; using the default");
             }
         }
-        return new Messages(templates, parseDebug(root, problems));
+        return templates;
     }
 
     private boolean parseDebug(ConfigurationSection root, List<String> problems) {

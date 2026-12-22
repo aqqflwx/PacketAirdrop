@@ -39,7 +39,7 @@ class ChatAnnouncerTest {
 
     private final List<Component> chat = new ArrayList<>();
     private final List<Component> console = new ArrayList<>();
-    private final YamlConfiguration config = BundledConfig.yaml();
+    private final YamlConfiguration texts = BundledConfig.messages();
 
     private Messages messages = messages(false);
     private final AirdropService airdrops = new AirdropService(List.of(new ChatAnnouncer(
@@ -52,8 +52,8 @@ class ChatAnnouncerTest {
 
         assertEquals(List.of(
                 "🌏 Аирдроп ▶ Разлом откроется через 1 мин. Мир world, координаты: [10 64 -20]",
-                "🌏 Аирдроп ▶ Капсула упала и начнёт раскрываться через 1 мин 30 с. Координаты: [10 64 -20]",
-                "🌏 Аирдроп ▶ Капсула открыта! Предметов: 4, до закрытия 45 с",
+                "🌏 Аирдроп ▶ Капсула упала и начнёт раскрываться через 1 мин. 30 сек. Координаты: [10 64 -20]",
+                "🌏 Аирдроп ▶ Капсула открыта! Предметов: 4, до закрытия 45 сек.",
                 "🌏 Аирдроп ▶ Ивент завершён"), plain(chat));
     }
 
@@ -84,7 +84,7 @@ class ChatAnnouncerTest {
 
     @Test
     void emptyTemplateTurnsTheMessageOff() {
-        config.set("messages.broadcast.announced", "");
+        texts.set("broadcast.announced", "");
         messages = messages(false);
 
         start();
@@ -95,7 +95,7 @@ class ChatAnnouncerTest {
     @Test
     void newMessagesApplyOnlyToTheNextAirdrop() {
         start();
-        config.set("messages.broadcast.aborted", "новый текст");
+        texts.set("broadcast.aborted", "новый текст");
         messages = messages(false);
 
         airdrops.stop();
@@ -139,7 +139,7 @@ class ChatAnnouncerTest {
     private Messages messages(boolean debug) {
         Map<MessageKey, String> templates = new EnumMap<>(MessageKey.class);
         for (MessageKey key : MessageKey.values()) {
-            templates.put(key, config.getString("messages." + key.path()));
+            templates.put(key, texts.getString(key.path()));
         }
         return new Messages(templates, debug);
     }

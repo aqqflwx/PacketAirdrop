@@ -3,31 +3,33 @@ package org.aqqflwx.packetairdrop.config;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
-/** Gives tests access to the config.yml that ships in the jar. */
+/** Gives tests access to the files that ship in the jar. */
 public final class BundledConfig {
 
-    private static final Path FILE = Path.of("src/main/resources/config.yml");
+    public static final File CONFIG = new File("src/main/resources/config.yml");
+    public static final File MESSAGES = new File("src/main/resources/messages.yml");
 
     private BundledConfig() {
     }
 
-    public static YamlConfiguration yaml() {
+    public static YamlConfiguration config() {
+        return read(CONFIG);
+    }
+
+    public static YamlConfiguration messages() {
+        return read(MESSAGES);
+    }
+
+    private static YamlConfiguration read(File file) {
         try {
             YamlConfiguration yaml = new YamlConfiguration();
-            yaml.load(FILE.toFile());
+            yaml.load(file);
             return yaml;
         } catch (IOException | InvalidConfigurationException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    /** The {@code messages} section as text, to be appended to a test config. */
-    public static String messagesText() throws IOException {
-        String text = Files.readString(FILE).replace("\r\n", "\n");
-        return text.substring(text.indexOf("\nmessages:"));
     }
 }

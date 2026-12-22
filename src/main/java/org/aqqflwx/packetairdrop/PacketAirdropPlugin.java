@@ -25,13 +25,17 @@ public final class PacketAirdropPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        File messagesFile = new File(getDataFolder(), "messages.yml");
+        if (!messagesFile.exists()) {
+            saveResource("messages.yml", false);
+        }
         ConfigHolder config;
         try {
-            config = new ConfigHolder(new ConfigParser(new BukkitItemCatalog(), readBundledConfig()),
-                    new File(getDataFolder(), "config.yml"), getLogger());
+            config = new ConfigHolder(new ConfigParser(new BukkitItemCatalog(), readDefaultMessages()),
+                    new File(getDataFolder(), "config.yml"), messagesFile, getLogger());
             config.load();
         } catch (IOException | InvalidConfigurationException e) {
-            getLogger().severe("Cannot read config.yml, disabling the plugin: " + e.getMessage());
+            getLogger().severe("Cannot read the settings, disabling the plugin: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -52,9 +56,9 @@ public final class PacketAirdropPlugin extends JavaPlugin {
         renderer.tick();
     }
 
-    private YamlConfiguration readBundledConfig() throws IOException, InvalidConfigurationException {
+    private YamlConfiguration readDefaultMessages() throws IOException, InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
-        try (Reader reader = getTextResource("config.yml")) {
+        try (Reader reader = getTextResource("messages.yml")) {
             yaml.load(reader);
         }
         return yaml;

@@ -2,7 +2,7 @@ package org.aqqflwx.packetairdrop.message;
 
 import org.jetbrains.annotations.NotNull;
 
-/** Every configurable text, with its path inside the {@code messages} section. */
+/** Every configurable text, with its path in messages.yml. */
 public enum MessageKey {
     PREFIX("prefix"),
     CONSOLE_PREFIX("console-prefix"),

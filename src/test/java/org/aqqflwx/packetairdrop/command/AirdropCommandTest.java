@@ -65,8 +65,9 @@ class AirdropCommandTest {
         Logger logger = Logger.getAnonymousLogger();
         logger.setUseParentHandlers(false);
         writeConfig(10, ENTRY);
-        ConfigHolder config = new ConfigHolder(new ConfigParser(new AnyItemCatalog(), BundledConfig.yaml()),
-                folder.resolve("config.yml").toFile(), logger);
+        Path messagesFile = Files.copy(BundledConfig.MESSAGES.toPath(), folder.resolve("messages.yml"));
+        ConfigHolder config = new ConfigHolder(new ConfigParser(new AnyItemCatalog(), BundledConfig.messages()),
+                folder.resolve("config.yml").toFile(), messagesFile.toFile(), logger);
         config.load();
         airdrops = new AirdropService(List.of(), logger);
         dispatcher.getRoot().addChild(new AirdropCommand(airdrops, config).build());
@@ -110,13 +111,13 @@ class AirdropCommandTest {
 
         replies.clear();
         run(player, "airdrop");
-        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: предвестник. До открытия 1 мин 21 с"), replies);
+        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: предвестник. До открытия 1 мин. 21 сек."), replies);
 
         tickUntil(AirdropPhase.OPEN);
         airdrops.tick();
         replies.clear();
         run(player, "airdrop");
-        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: лут открыт. До закрытия 30 с"), replies);
+        assertEquals(List.of("🌏 Аирдроп ▶ Мир arena, координаты: [-11 64 20]. Фаза: лут открыт. До закрытия 30 сек."), replies);
 
         tickUntil(AirdropPhase.COLLAPSE);
         replies.clear();
@@ -172,8 +173,8 @@ class AirdropCommandTest {
         assertEquals(1, run(admin, "airdrop reload"));
 
         assertEquals(List.of(
-                "🌏 Аирдроп ▶ Конфиг перечитан. Записей лута: 2, предупреждений: 1",
-                "🌏 Аирдроп ▶ Что не так в конфиге, написано в консоли",
+                "🌏 Аирдроп ▶ Настройки перечитаны. Записей лута: 2, предупреждений: 1",
+                "🌏 Аирдроп ▶ Что не так в файлах, написано в консоли",
                 "🌏 Аирдроп ▶ Идущий ивент закончится на старых настройках"), replies);
         assertSame(running, airdrops.getCurrent());
         assertEquals(200, running.getDurations().ticks(AirdropPhase.ANNOUNCED));
@@ -190,7 +191,7 @@ class AirdropCommandTest {
         assertEquals(0, run(admin, "airdrop reload"));
 
         assertEquals(1, replies.size());
-        assertTrue(replies.getFirst().startsWith("🌏 Аирдроп ▶ config.yml не прочитан, работает прежний конфиг. "));
+        assertTrue(replies.getFirst().startsWith("🌏 Аирдроп ▶ Файл не прочитан, работают прежние настройки. config.yml: "));
         assertTrue(replies.getFirst().contains("line 2"), replies::getFirst);
         run(admin, "airdrop start here");
         assertEquals(200, airdrops.getCurrent().getDurations().ticks(AirdropPhase.ANNOUNCED));
@@ -198,7 +199,7 @@ class AirdropCommandTest {
 
     @Test
     void emptyMessageSendsNothingButTheCommandStillWorks() throws Exception {
-        Path file = folder.resolve("config.yml");
+        Path file = folder.resolve("messages.yml");
         Files.writeString(file, Files.readString(file).replace("'Вы запустили ивент'", "''"));
         run(admin, "airdrop reload");
         replies.clear();
@@ -243,7 +244,7 @@ class AirdropCommandTest {
                   rolls: { min: 1, max: 1 }
                   entries:
                     - %s
-                """.formatted(announce, String.join("\n    - ", entries)) + BundledConfig.messagesText());
+                """.formatted(announce, String.join("\n    - ", entries)));
     }
 
     private CommandSourceStack source(CommandSender sender) {

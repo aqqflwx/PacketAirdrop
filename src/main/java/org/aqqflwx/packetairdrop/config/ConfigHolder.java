@@ -13,16 +13,17 @@ import java.util.logging.Logger;
 public final class ConfigHolder {
 
     private final ConfigParser parser;
-    private final File file;
+    private final File configFile;
+    private final File messagesFile;
     private final Logger logger;
 
     private PluginConfig current;
 
-    /** Reads the file again and logs its problems. If the file cannot be read, the previous snapshot stays. */
+    /** Reads both files again and logs their problems. If either cannot be read, the previous snapshot stays. */
     public @NotNull ConfigResult load() throws IOException, InvalidConfigurationException {
-        ConfigResult result = parser.load(file);
+        ConfigResult result = parser.load(configFile, messagesFile);
         current = result.config();
-        result.problems().forEach(problem -> logger.warning("config.yml: " + problem));
+        result.problems().forEach(logger::warning);
         logger.info("Loaded " + current.loot().entries().size() + " loot entries");
         return result;
     }

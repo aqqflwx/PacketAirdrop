@@ -26,6 +26,10 @@ final class Shards {
     static final float ORBIT_RADIUS = 2.3f;
 
     private static final float RIFT_RADIUS = 8.5f;
+    private static final float LEAN = 14;
+    private static final float THICKNESS = 0.26f;
+    /** How deep the lower edge of an orbiting shard goes into the ground, so that no gap is visible. */
+    private static final float DEPTH = 0.04f;
 
     private final Capsule capsule;
     private final float riftHeight;
@@ -104,9 +108,11 @@ final class Shards {
     private static Transform dropped(int shard, float progress) {
         float length = shard % 2 == 0 ? 1.5f : 1.15f;
         float size = 1 - 0.85f * Easing.in(progress);
+        double lean = Math.toRadians(LEAN);
+        float standing = (float) (length * Math.cos(lean) + THICKNESS * Math.sin(lean)) / 2 - DEPTH;
         return Transform.centered(
-                new Vector3f(ORBIT_RADIUS, lerp(1.05f, 0.1f, Easing.in(progress)), 0),
-                new Vector3f(0.26f * size, length * size, 0.26f * size), tilt(-14 - 76 * progress));
+                new Vector3f(ORBIT_RADIUS, lerp(standing, 0.1f, Easing.in(progress)), 0),
+                new Vector3f(THICKNESS * size, length * size, THICKNESS * size), tilt(-LEAN - 76 * progress));
     }
 
     /** Negative angles lean the top away from the middle. */

@@ -20,7 +20,9 @@ final class GroundCircle {
     private static final float TIGHT_RADIUS = 3.2f;
     private static final float SHOCK_RADIUS = 9;
     static final int SHOCK_TICKS = 15;
-    private static final float HEIGHT = 0.06f;
+    private static final float HEIGHT = 0.025f;
+    /** Almost flat: a thicker bar would show its dark sides. */
+    private static final float THICKNESS = 0.01f;
     private static final Quaternionf FLAT = new Quaternionf();
 
     void addTo(List<Piece> pieces, Moment moment) {
@@ -89,6 +91,6 @@ final class GroundCircle {
 
     private static Transform bar(float distance, float length, float width) {
         return Transform.centered(new Vector3f(distance, HEIGHT, 0),
-                new Vector3f(width, 0.03f, Math.max(0.01f, length)), FLAT);
+                new Vector3f(width, THICKNESS, Math.max(0.01f, length)), FLAT);
     }
 }

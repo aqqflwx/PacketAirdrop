@@ -29,8 +29,9 @@ final class Looks {
         blocks.put(PieceKind.RIFT_VOID, Look.block(Material.BLACK_CONCRETE.createBlockData(), 0, 0));
         glow(PieceKind.CORE, Material.PEARLESCENT_FROGLIGHT);
         glow(PieceKind.SHELL, Material.PURPLE_STAINED_GLASS);
-        glow(PieceKind.RING, Material.PEARLESCENT_FROGLIGHT);
-        glow(PieceKind.STAR, Material.AMETHYST_BLOCK);
+        // Long thin pieces need an even texture: any pattern turns into streaks when stretched
+        glow(PieceKind.RING, Material.WHITE_CONCRETE);
+        glow(PieceKind.STAR, Material.PURPLE_CONCRETE);
         glow(PieceKind.BEAM, Material.WHITE_CONCRETE);
         glow(PieceKind.BEAM_GLOW, Material.PURPLE_STAINED_GLASS);
         glow(PieceKind.BEAM_COMMON, Material.WHITE_STAINED_GLASS);

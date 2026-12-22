@@ -167,6 +167,15 @@ class RiftSceneTest {
     }
 
     @Test
+    void orbitingShardsTouchTheGround() {
+        for (Piece piece : scene.at(AirdropPhase.SEALED, 0)) {
+            if (piece.kind() == PieceKind.SHARD) {
+                assertEquals(-0.04, lowestPoint(piece.transform()), 0.005);
+            }
+        }
+    }
+
+    @Test
     void shardLandsWhereItsEffectIs() {
         int landings = 0;
         for (int tick = 0; tick < DURATIONS.ticks(AirdropPhase.SEALED); tick++) {

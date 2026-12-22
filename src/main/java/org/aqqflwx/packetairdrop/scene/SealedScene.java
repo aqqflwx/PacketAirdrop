@@ -15,8 +15,8 @@ import java.util.List;
 public final class SealedScene {
 
     public static final int SHARDS = 12;
-    /** Height of the anchor above the ground. */
-    public static final float CORE_HEIGHT = 1.6f;
+    /** Height of the anchor above the ground: the lower corner of the core is stuck slightly into it. */
+    public static final float CORE_HEIGHT = 0.9f;
     static final int DROP_TICKS = 12;
 
     /** Yaw is sent as 1/256 of a turn, so whole steps per tick keep the speed even. */

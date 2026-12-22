@@ -90,6 +90,18 @@ class SealedSceneTest {
     }
 
     @Test
+    void coreStandsOnTheGroundAndShardsHoverJustAboveIt() {
+        for (Piece piece : scene.at(0)) {
+            float height = SealedScene.CORE_HEIGHT + lowestPoint(piece.transform());
+            if (piece.kind() == PieceKind.CORE) {
+                assertEquals(-0.05, height, 0.03);
+            } else {
+                assertEquals(0.2, height, 0.1);
+            }
+        }
+    }
+
+    @Test
     void centeredTransformKeepsTheMiddleInPlace() {
         Vector3f center = new Vector3f(2, -1, 3);
         Vector3f scale = new Vector3f(0.5f, 2, 1);
@@ -98,6 +110,15 @@ class SealedSceneTest {
         Vector3f middle = transform.rotation().transform(new Vector3f(0.5f).mul(scale)).add(transform.translation());
 
         assertTrue(middle.equals(center, 0.0001f), middle::toString);
+    }
+
+    private static float lowestPoint(Transform transform) {
+        float lowest = Float.MAX_VALUE;
+        for (int corner = 0; corner < 8; corner++) {
+            Vector3f point = new Vector3f(corner & 1, corner >> 1 & 1, corner >> 2).mul(transform.scale());
+            lowest = Math.min(lowest, transform.rotation().transform(point).add(transform.translation()).y);
+        }
+        return lowest;
     }
 
     private List<Piece> shards(int tick) {

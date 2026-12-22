@@ -11,5 +11,8 @@ public interface ItemCatalog {
     /** Returns the largest stack of this item, or empty if there is no such item. */
     @NotNull OptionalInt maxStackSize(@NotNull NamespacedKey item);
 
+    /** Whether there is such a block and it can be drawn as a full model. */
+    boolean hasBlock(@NotNull NamespacedKey block);
+
     boolean hasEnchantment(@NotNull NamespacedKey enchantment);
 }

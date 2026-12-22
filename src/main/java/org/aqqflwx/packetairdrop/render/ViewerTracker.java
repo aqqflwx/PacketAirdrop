@@ -23,26 +23,27 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Decides who sees the scene. Main thread only, except {@link #clientWasReset}. */
 final class ViewerTracker {
 
-    private static final double ENTER_DISTANCE = 96;
-    /** Larger than the distance to enter, so that the scene does not blink for a player walking along the edge. */
-    private static final double LEAVE_DISTANCE = 104;
+    /** Added to the distance to leave, so that the scene does not blink for a player walking along the edge. */
+    private static final double LEAVE_MARGIN = 8;
 
-    record Changes(@NotNull List<User> joined, @NotNull List<User> left) {
+    record Changes(@NotNull List<Viewer> joined, @NotNull List<Viewer> left) {
     }
 
     /** Kept apart from the location, which throws once the world is unloaded. */
     private final World world;
     private final Location center;
+    private final double viewDistance;
 
-    private final Map<UUID, User> viewers = new HashMap<>();
+    private final Map<UUID, Viewer> viewers = new HashMap<>();
     private final Set<UUID> resetClients = ConcurrentHashMap.newKeySet();
 
-    ViewerTracker(@NotNull Location center) {
+    ViewerTracker(@NotNull Location center, double viewDistance) {
         this.world = center.getWorld();
         this.center = center;
+        this.viewDistance = viewDistance;
     }
 
-    @NotNull @UnmodifiableView Collection<User> viewers() {
+    @NotNull @UnmodifiableView Collection<Viewer> viewers() {
         return Collections.unmodifiableCollection(viewers.values());
     }
 
@@ -58,9 +59,9 @@ final class ViewerTracker {
             return true;
         });
 
-        List<User> joined = new ArrayList<>();
-        List<User> left = new ArrayList<>();
-        Map<UUID, User> previous = new HashMap<>(viewers);
+        List<Viewer> joined = new ArrayList<>();
+        List<Viewer> left = new ArrayList<>();
+        Map<UUID, Viewer> previous = new HashMap<>(viewers);
         viewers.clear();
         for (Player player : world.getPlayers()) {
             User user = PacketEvents.getAPI().getPlayerManager().getUser(player);
@@ -68,14 +69,16 @@ final class ViewerTracker {
                 continue;
             }
             // After a quick rejoin the player has a new connection, and the old one does not count
-            boolean wasViewer = previous.get(player.getUniqueId()) == user;
-            if (wasViewer ? isWithin(player, LEAVE_DISTANCE) : canJoin(player, user)) {
-                viewers.put(player.getUniqueId(), user);
+            Viewer known = previous.get(player.getUniqueId());
+            boolean wasViewer = known != null && known.user() == user;
+            if (wasViewer ? isWithin(player, viewDistance + LEAVE_MARGIN) : canJoin(player, user)) {
+                Viewer viewer = new Viewer(player, user);
+                viewers.put(player.getUniqueId(), viewer);
                 if (!wasViewer) {
-                    joined.add(user);
+                    joined.add(viewer);
                 }
             } else if (wasViewer) {
-                left.add(user);
+                left.add(known);
             }
         }
         // Those who quit or changed the world are simply forgotten: their clients have no entities to remove
@@ -83,7 +86,7 @@ final class ViewerTracker {
     }
 
     private boolean canJoin(Player player, User user) {
-        return isWithin(player, ENTER_DISTANCE)
+        return isWithin(player, viewDistance)
                 // Older clients cannot turn displays smoothly
                 && user.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_2)
                 // The client neither draws nor moves entities in a chunk it has not received yet.

@@ -9,6 +9,7 @@ import org.aqqflwx.packetairdrop.loot.LootTable;
 import org.aqqflwx.packetairdrop.loot.Rarity;
 import org.aqqflwx.packetairdrop.message.MessageKey;
 import org.aqqflwx.packetairdrop.message.Messages;
+import org.aqqflwx.packetairdrop.render.VisualSettings;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -30,8 +31,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Turns config.yml and messages.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases, rolls and
- * messages fall back to defaults, loot entries are skipped, and each case is reported with the path to the value.
+ * Turns config.yml and messages.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases, visuals, rolls
+ * and messages fall back to defaults, loot entries are skipped, and each case is reported with the path to the value.
  */
 @RequiredArgsConstructor
 public final class ConfigParser {
@@ -40,6 +41,11 @@ public final class ConfigParser {
     private static final int DEFAULT_SEALED_SECONDS = 120;
     private static final int DEFAULT_OPEN_SECONDS = 90;
     private static final int MAX_PHASE_SECONDS = 3600;
+
+    private static final VisualSettings DEFAULT_VISUAL =
+            new VisualSettings(96, 45, true, NamespacedKey.minecraft("crying_obsidian"));
+    private static final IntRange VIEW_DISTANCE_LIMITS = new IntRange(16, 160);
+    private static final IntRange HEIGHT_LIMITS = new IntRange(15, 100);
 
     private static final IntRange DEFAULT_ROLLS = new IntRange(5, 9);
     /** Slots in the largest chest menu. */
@@ -78,13 +84,14 @@ public final class ConfigParser {
                 parseSeconds(root, "phases.sealed", DEFAULT_SEALED_SECONDS, problems),
                 parseSeconds(root, "phases.open", DEFAULT_OPEN_SECONDS, problems));
         LootTable loot = new LootTable(parseRolls(root, problems), parseEntries(root, problems));
+        VisualSettings visual = parseVisual(root, problems);
         boolean debug = parseDebug(root, problems);
         if (root.contains("messages")) {
             problems.add("messages: this section has moved to messages.yml and is ignored here");
         }
         List<String> textProblems = new ArrayList<>();
         Messages messages = new Messages(parseTemplates(texts, textProblems), debug);
-        return new ConfigResult(new PluginConfig(phases, loot, messages), Stream.concat(
+        return new ConfigResult(new PluginConfig(phases, visual, loot, messages), Stream.concat(
                 problems.stream().map(problem -> "config.yml: " + problem),
                 textProblems.stream().map(problem -> "messages.yml: " + problem)).toList());
     }
@@ -202,6 +209,42 @@ public final class ConfigParser {
             }
         }
         return templates;
+    }
+
+    private VisualSettings parseVisual(ConfigurationSection root, List<String> problems) {
+        // A config from an older version has no such section at all: one warning is enough
+        if (root.getConfigurationSection("visual") == null) {
+            problems.add("visual: no such section; using defaults");
+            return DEFAULT_VISUAL;
+        }
+        Object wave = root.get("visual.ground-wave");
+        if (!(wave instanceof Boolean)) {
+            problems.add("visual.ground-wave: expected true or false, got " + describe(wave) + "; using "
+                    + DEFAULT_VISUAL.groundWave());
+        }
+        Object blockName = root.get("visual.shard-block");
+        NamespacedKey block = parseKey(blockName);
+        if (block == null || !items.hasBlock(block)) {
+            problems.add("visual.shard-block: unknown or not solid block " + describe(blockName) + "; using "
+                    + DEFAULT_VISUAL.shardBlock().getKey());
+            block = DEFAULT_VISUAL.shardBlock();
+        }
+        return new VisualSettings(
+                parseBlocks(root, "visual.view-distance", VIEW_DISTANCE_LIMITS, DEFAULT_VISUAL.viewDistance(), problems),
+                parseBlocks(root, "visual.height", HEIGHT_LIMITS, DEFAULT_VISUAL.height(), problems),
+                wave instanceof Boolean enabled ? enabled : DEFAULT_VISUAL.groundWave(),
+                block);
+    }
+
+    private int parseBlocks(ConfigurationSection root, String path, IntRange limits, int fallback,
+                            List<String> problems) {
+        Object value = root.get(path);
+        if (isIntBetween(value, limits.min(), limits.max())) {
+            return (int) value;
+        }
+        problems.add(path + ": expected blocks from " + limits.min() + " to " + limits.max() + ", got "
+                + describe(value) + "; using " + fallback);
+        return fallback;
     }
 
     private boolean parseDebug(ConfigurationSection root, List<String> problems) {

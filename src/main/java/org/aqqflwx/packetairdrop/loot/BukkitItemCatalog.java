@@ -21,6 +21,12 @@ public final class BukkitItemCatalog implements ItemCatalog {
     }
 
     @Override
+    public boolean hasBlock(@NotNull NamespacedKey block) {
+        Material material = Registry.MATERIAL.get(block);
+        return material != null && material.isBlock() && material.isSolid();
+    }
+
+    @Override
     public boolean hasEnchantment(@NotNull NamespacedKey enchantment) {
         return RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT).get(enchantment) != null;
     }

@@ -7,6 +7,7 @@ import org.aqqflwx.packetairdrop.loot.ItemCatalog;
 import org.aqqflwx.packetairdrop.loot.LootEntry;
 import org.aqqflwx.packetairdrop.loot.Rarity;
 import org.aqqflwx.packetairdrop.message.MessageKey;
+import org.aqqflwx.packetairdrop.render.VisualSettings;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -147,6 +148,36 @@ class ConfigParserTest {
     }
 
     @Test
+    void readsVisualSettings() throws Exception {
+        assertEquals(new VisualSettings(64, 30, false, NamespacedKey.minecraft("stone")),
+                parse("5", "9", "20", VALID_ENTRY).config().visual());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"view-distance, 15", "view-distance, 161", "height, 14", "height, high", "ground-wave, 1",
+            "shard-block, NO_SUCH_BLOCK"})
+    void badVisualValueFallsBackToDefault(String key, String value) throws Exception {
+        YamlConfiguration broken = new YamlConfiguration();
+        broken.loadFromString("value: " + value);
+        YamlConfiguration config = BundledConfig.config();
+        config.set("visual." + key, broken.get("value"));
+
+        ConfigResult result = parser.parse(config, BundledConfig.messages());
+
+        assertEquals(new VisualSettings(96, 45, true, NamespacedKey.minecraft("crying_obsidian")),
+                result.config().visual());
+        assertSingleProblem(result, "visual." + key + ": ");
+    }
+
+    @Test
+    void missingVisualSectionIsReportedOnce() {
+        YamlConfiguration config = BundledConfig.config();
+        config.set("visual", null);
+
+        assertSingleProblem(parser.parse(config, BundledConfig.messages()), "visual: ");
+    }
+
+    @Test
     void oldMessagesSectionIsReported() {
         YamlConfiguration config = BundledConfig.config();
         config.set("messages.prefix", "old");
@@ -199,6 +230,7 @@ class ConfigParserTest {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString("""
                 phases: { announce: 10, sealed: %s, open: 30 }
+                visual: { view-distance: 64, height: 30, ground-wave: false, shard-block: STONE }
                 loot:
                   rolls: { min: %s, max: %s }
                   entries:
@@ -216,12 +248,18 @@ class ConfigParserTest {
 
         private static final Map<String, Integer> STACK_SIZES = Map.of(
                 "diamond", 64, "golden_apple", 64, "enchanted_golden_apple", 64, "netherite_sword", 1);
+        private static final Set<String> BLOCKS = Set.of("crying_obsidian", "stone");
         private static final Set<String> ENCHANTMENTS = Set.of("sharpness", "fire_aspect");
 
         @Override
         public OptionalInt maxStackSize(NamespacedKey item) {
             Integer size = STACK_SIZES.get(item.getKey());
             return size == null ? OptionalInt.empty() : OptionalInt.of(size);
+        }
+
+        @Override
+        public boolean hasBlock(NamespacedKey block) {
+            return BLOCKS.contains(block.getKey());
         }
 
         @Override

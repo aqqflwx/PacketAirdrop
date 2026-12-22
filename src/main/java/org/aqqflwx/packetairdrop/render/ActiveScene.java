@@ -1,123 +1,165 @@
 package org.aqqflwx.packetairdrop.render;
 
-import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
-import io.github.retrooper.packetevents.util.SpigotConversionUtil;
+import org.aqqflwx.packetairdrop.event.Airdrop;
+import org.aqqflwx.packetairdrop.event.AirdropPhase;
+import org.aqqflwx.packetairdrop.event.AirdropPosition;
+import org.aqqflwx.packetairdrop.loot.LootItems;
+import org.aqqflwx.packetairdrop.loot.Rarity;
+import org.aqqflwx.packetairdrop.loot.RolledLoot;
+import org.aqqflwx.packetairdrop.scene.Cue;
+import org.aqqflwx.packetairdrop.scene.LootOrbit;
 import org.aqqflwx.packetairdrop.scene.Piece;
-import org.aqqflwx.packetairdrop.scene.PieceKind;
-import org.aqqflwx.packetairdrop.scene.SealedScene;
-import org.aqqflwx.packetairdrop.scene.SpinKeyframes;
+import org.aqqflwx.packetairdrop.scene.RiftScene;
+import org.aqqflwx.packetairdrop.scene.SceneProgress;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Registry;
+import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
-/** One scene in one place: sends viewers the difference between ticks and newcomers the whole picture. */
+/** One airdrop on the screens of its viewers: sends them what changes and newcomers the whole picture. */
 final class ActiveScene {
 
-    private final SealedScene scene;
+    /** The client draws displays up to 64 blocks times this. Doubled to keep the distance at a 50% entity setting. */
+    private static final float VIEW_RANGE_PER_BLOCK = 2f / 64;
+
+    private final Airdrop airdrop;
+    private final World world;
+    private final VisualSettings settings;
     private final Vector3d anchor;
     private final ViewerTracker tracker;
-    private final Map<PieceKind, Integer> blockStates = new EnumMap<>(PieceKind.class);
+    private final Effects effects;
+    private final BlockData shardBlock;
+    /** The rarest first, in case not all of them fit. */
+    private final List<ItemStack> items;
+    private final Rarity bestRarity;
+
+    private final SceneProgress progress = new SceneProgress();
     private final Map<Integer, VirtualDisplay> displays = new HashMap<>();
     private final PacketStats stats = new PacketStats();
 
-    ActiveScene(@NotNull SealedScene scene, @NotNull Location anchor) {
-        this.scene = scene;
-        this.anchor = new Vector3d(anchor.getX(), anchor.getY(), anchor.getZ());
-        this.tracker = new ViewerTracker(anchor);
-        blockStates.put(PieceKind.CORE, blockState(Material.AMETHYST_BLOCK));
-        blockStates.put(PieceKind.SHARD, blockState(Material.CRYING_OBSIDIAN));
+    private Ground ground = Ground.nothing();
+    private RiftScene scene;
+    private Looks looks;
+
+    ActiveScene(@NotNull Airdrop airdrop, @NotNull World world, @NotNull VisualSettings settings) {
+        this.airdrop = airdrop;
+        this.world = world;
+        this.settings = settings;
+        AirdropPosition position = airdrop.getPosition();
+        Location center = new Location(world, position.x() + 0.5, position.y(), position.z() + 0.5);
+        anchor = new Vector3d(center.getX(), center.getY(), center.getZ());
+        tracker = new ViewerTracker(center, settings.viewDistance());
+        shardBlock = Registry.MATERIAL.getOrThrow(settings.shardBlock()).createBlockData();
+        List<RolledLoot> loot = airdrop.getLoot().stream()
+                .sorted(Comparator.comparing((RolledLoot item) -> item.entry().rarity()).reversed()).toList();
+        items = loot.stream().limit(LootOrbit.MAX_ITEMS).map(LootItems::create).toList();
+        bestRarity = loot.isEmpty() ? Rarity.COMMON : loot.getFirst().entry().rarity();
+        effects = new Effects(center, shardBlock, bestRarity);
+        rebuild();
+    }
+
+    /** The ground is read at the last moment: players may have built or dug there since the announcement. */
+    void phaseChanged(@NotNull AirdropPhase phase) {
+        boolean waveIsNear = phase == AirdropPhase.HOVER
+                || phase == AirdropPhase.IMPACT && ground.blocks().isEmpty();
+        if (waveIsNear) {
+            ground = Ground.read(world, airdrop.getPosition());
+            rebuild();
+        }
     }
 
     /** Must be called every tick. Returns packet statistics when a new report is ready. */
-    @NotNull Optional<String> update(int tick) {
-        ViewerTracker.Changes changes = tracker.refresh();
-        if (!changes.left().isEmpty()) {
-            send(changes.left(), List.of(destroy(displays.values())));
+    @NotNull Optional<String> update() {
+        AirdropPhase phase = airdrop.getPhase();
+        int tick = airdrop.getPhaseTick();
+
+        ViewerTracker.Changes viewers = tracker.refresh();
+        if (!viewers.left().isEmpty() && !displays.isEmpty()) {
+            send(viewers.left(), List.of(destroy(displays.values())));
         }
 
-        List<Piece> pieces = scene.at(tick);
-        List<PacketWrapper<?>> difference = applyDifference(pieces, tick);
-        List<User> watching = new ArrayList<>(tracker.viewers());
-        watching.removeAll(changes.joined());
+        List<Piece> pieces = scene.at(phase, tick);
+        List<PacketWrapper<?>> difference = apply(progress.advance(pieces, tick));
+        List<Viewer> watching = new ArrayList<>(tracker.viewers());
+        watching.removeAll(viewers.joined());
         send(watching, difference);
 
-        if (!changes.joined().isEmpty()) {
+        if (!viewers.joined().isEmpty()) {
             List<PacketWrapper<?>> picture = new ArrayList<>();
-            pieces.forEach(piece -> picture.addAll(displays.get(piece.index()).spawn(piece)));
-            send(changes.joined(), picture);
+            pieces.forEach(piece -> picture.addAll(displays.get(piece.index()).spawn(piece, looks.of(piece))));
+            send(viewers.joined(), picture);
+        }
+
+        for (Cue cue : scene.cuesAt(phase, tick)) {
+            BlockData dust = ground.middle().orElseGet(Material.STONE::createBlockData);
+            stats.sent(effects.play(cue, dust, tracker.viewers()) * tracker.viewers().size());
         }
         return stats.tick(tracker.viewers().size());
     }
 
     void remove() {
-        send(tracker.viewers(), List.of(destroy(displays.values())));
-        displays.clear();
+        if (!displays.isEmpty()) {
+            send(tracker.viewers(), List.of(destroy(displays.values())));
+            displays.clear();
+        }
     }
 
     void clientWasReset(@NotNull UUID player) {
         tracker.clientWasReset(player);
     }
 
-    private List<PacketWrapper<?>> applyDifference(List<Piece> pieces, int tick) {
-        List<PacketWrapper<?>> packets = new ArrayList<>();
-        for (Piece piece : pieces) {
-            VirtualDisplay display = displays.get(piece.index());
-            if (display == null) {
-                display = new VirtualDisplay(anchor, blockStates.get(piece.kind()), piece.target());
-                displays.put(piece.index(), display);
-                packets.addAll(display.spawn(piece));
-                continue;
-            }
-            if (display.needsTransform(piece)) {
-                packets.add(display.transform(piece));
-            }
-            if (tick % SpinKeyframes.INTERVAL == 0) {
-                packets.add(display.turn(piece));
-            }
-        }
+    private void rebuild() {
+        scene = new RiftScene(airdrop.getDurations(), settings.height(), items.size(), bestRarity,
+                settings.groundWave() ? ground.blocks() : List.of());
+        looks = new Looks(shardBlock, items, ground.looks());
+    }
 
-        Map<Integer, VirtualDisplay> gone = new HashMap<>(displays);
-        gone.keySet().removeAll(pieces.stream().map(Piece::index).collect(Collectors.toSet()));
-        if (!gone.isEmpty()) {
-            packets.add(destroy(gone.values()));
-            displays.keySet().removeAll(gone.keySet());
+    private List<PacketWrapper<?>> apply(SceneProgress.Changes changes) {
+        List<PacketWrapper<?>> packets = new ArrayList<>();
+        for (Piece piece : changes.spawned()) {
+            VirtualDisplay display = new VirtualDisplay(anchor, settings.viewDistance() * VIEW_RANGE_PER_BLOCK);
+            displays.put(piece.index(), display);
+            packets.addAll(display.spawn(piece, looks.of(piece)));
+        }
+        changes.restyled().forEach(piece -> packets.add(displays.get(piece.index()).restyle(looks.of(piece))));
+        changes.moved().forEach(piece -> packets.add(displays.get(piece.index()).move(piece)));
+        changes.turned().forEach(piece -> packets.add(displays.get(piece.index()).turn(piece)));
+        if (!changes.removed().isEmpty()) {
+            packets.add(destroy(changes.removed().stream().map(displays::remove).toList()));
         }
         return packets;
     }
 
     /** Sends the packets as a bundle: the client applies them all in the same frame. */
-    private void send(Iterable<User> receivers, List<PacketWrapper<?>> packets) {
+    private void send(Collection<Viewer> receivers, List<PacketWrapper<?>> packets) {
         if (packets.isEmpty()) {
             return;
         }
-        for (User user : receivers) {
-            user.writePacket(new WrapperPlayServerBundle());
-            packets.forEach(user::writePacket);
-            user.sendPacket(new WrapperPlayServerBundle());
+        for (Viewer viewer : receivers) {
+            viewer.user().writePacket(new WrapperPlayServerBundle());
+            packets.forEach(viewer.user()::writePacket);
+            viewer.user().sendPacket(new WrapperPlayServerBundle());
             stats.sent(packets.size() + 2);
         }
     }
 
-    private static PacketWrapper<?> destroy(Iterable<VirtualDisplay> displays) {
-        List<Integer> ids = new ArrayList<>();
-        displays.forEach(display -> ids.add(display.getEntityId()));
-        return new WrapperPlayServerDestroyEntities(ids.stream().mapToInt(Integer::intValue).toArray());
-    }
-
-    private static int blockState(Material material) {
-        return SpigotConversionUtil.fromBukkitBlockData(material.createBlockData()).getGlobalId();
+    private static PacketWrapper<?> destroy(Collection<VirtualDisplay> displays) {
+        return new WrapperPlayServerDestroyEntities(displays.stream().mapToInt(VirtualDisplay::getEntityId).toArray());
     }
 }

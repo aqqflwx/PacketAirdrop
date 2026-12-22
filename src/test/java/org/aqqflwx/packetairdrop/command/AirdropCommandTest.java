@@ -240,6 +240,7 @@ class AirdropCommandTest {
     private void writeConfig(int announce, String... entries) throws IOException {
         Files.writeString(folder.resolve("config.yml"), """
                 phases: { announce: %d, sealed: 60, open: 30 }
+                visual: { view-distance: 96, height: 45, ground-wave: true, shard-block: STONE }
                 loot:
                   rolls: { min: 1, max: 1 }
                   entries:
@@ -298,6 +299,11 @@ class AirdropCommandTest {
         @Override
         public OptionalInt maxStackSize(NamespacedKey item) {
             return OptionalInt.of(64);
+        }
+
+        @Override
+        public boolean hasBlock(NamespacedKey block) {
+            return true;
         }
 
         @Override

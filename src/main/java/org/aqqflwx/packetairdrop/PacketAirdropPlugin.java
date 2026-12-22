@@ -40,7 +40,8 @@ public final class PacketAirdropPlugin extends JavaPlugin {
             return;
         }
 
-        renderer = new SceneRenderer(getServer(), getLogger(), () -> config.get().messages().isDebug());
+        renderer = new SceneRenderer(getServer(), getLogger(), () -> config.get().visual(),
+                () -> config.get().messages().isDebug());
         renderer.register();
         airdrops = new AirdropService(
                 List.of(new ChatAnnouncer(getServer(), () -> config.get().messages()), renderer), getLogger());

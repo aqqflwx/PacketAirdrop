@@ -9,14 +9,13 @@ import org.aqqflwx.packetairdrop.event.Airdrop;
 import org.aqqflwx.packetairdrop.event.AirdropListener;
 import org.aqqflwx.packetairdrop.event.AirdropPhase;
 import org.aqqflwx.packetairdrop.event.AirdropPosition;
-import org.aqqflwx.packetairdrop.scene.SealedScene;
-import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /** Shows the airdrop to nearby players. Follows its phases and never changes them. */
@@ -25,9 +24,9 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
 
     private final Server server;
     private final Logger logger;
+    private final Supplier<VisualSettings> currentSettings;
     private final BooleanSupplier debugEnabled;
 
-    private Airdrop airdrop;
     private boolean debug;
     /** Read from network threads by {@link #onPacketSend}. */
     private volatile ActiveScene scene;
@@ -42,30 +41,22 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
 
     @Override
     public void onPhaseChange(@NotNull Airdrop airdrop, @NotNull AirdropPhase phase) {
-        removeScene();
-        if (phase != AirdropPhase.SEALED) {
+        if (phase.isFinal()) {
+            removeScene();
             return;
         }
-        AirdropPosition position = airdrop.getPosition();
-        World world = server.getWorld(position.world());
-        if (world == null) {
-            logger.warning("World '" + position.world() + "' is not loaded, the airdrop has no scene");
-            return;
+        if (phase == AirdropPhase.ANNOUNCED && scene == null) {
+            createScene(airdrop);
         }
-        this.airdrop = airdrop;
-        debug = debugEnabled.getAsBoolean();
-        scene = new ActiveScene(new SealedScene(airdrop.getDurations().ticks(phase)), new Location(world,
-                position.x() + 0.5, position.y() + SealedScene.CORE_HEIGHT, position.z() + 0.5));
-        if (debug) {
-            logger.info("Scene started in world '" + world.getName() + "' at " + position.x() + " " + position.y()
-                    + " " + position.z());
+        if (scene != null) {
+            scene.phaseChanged(phase);
         }
     }
 
     /** Must be called every tick, after the airdrop itself. */
     public void tick() {
         if (scene != null) {
-            scene.update(airdrop.getPhaseTick()).filter(report -> debug).ifPresent(logger::info);
+            scene.update().filter(report -> debug).ifPresent(logger::info);
         }
     }
 
@@ -78,11 +69,25 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
         }
     }
 
+    private void createScene(Airdrop airdrop) {
+        AirdropPosition position = airdrop.getPosition();
+        World world = server.getWorld(position.world());
+        if (world == null) {
+            logger.warning("World '" + position.world() + "' is not loaded, the airdrop has no scene");
+            return;
+        }
+        debug = debugEnabled.getAsBoolean();
+        scene = new ActiveScene(airdrop, world, currentSettings.get());
+        if (debug) {
+            logger.info("Scene started in world '" + world.getName() + "' at " + position.x() + " " + position.y()
+                    + " " + position.z());
+        }
+    }
+
     private void removeScene() {
         if (scene != null) {
             scene.remove();
             scene = null;
-            airdrop = null;
         }
     }
 }

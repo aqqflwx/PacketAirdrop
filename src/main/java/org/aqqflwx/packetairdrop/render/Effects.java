@@ -96,6 +96,10 @@ final class Effects {
             }
             case LOOT_OPENS -> sound(place, Sound.BLOCK_AMETHYST_BLOCK_CHIME, MIDDLE, 1);
             case LOOT_SPARKLES -> particles(Particle.END_ROD, place, 4, 0.9, 0.5, 0.01, null);
+            case LOOT_TAKEN -> {
+                sound(place, Sound.BLOCK_AMETHYST_BLOCK_HIT, NEAR, 1.4f);
+                particles(Particle.END_ROD, place, 14, 0.1, 0.1, 0.08, null);
+            }
             case COLLAPSES -> {
                 sound(place, Sound.BLOCK_BEACON_DEACTIVATE, FAR, 0.7f);
                 particles(Particle.PORTAL, place, 150, 0.2, 0.2, 1.8, null);

@@ -4,6 +4,7 @@ import lombok.Getter;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.ParsingException;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -13,8 +14,10 @@ import org.aqqflwx.packetairdrop.event.AirdropPosition;
 import org.aqqflwx.packetairdrop.event.PhaseDurations;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Unmodifiable;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /** Immutable set of MiniMessage templates. An empty template turns its message off. */
@@ -57,6 +60,25 @@ public final class Messages {
         String prefix = templates.get(audience instanceof Player ? MessageKey.PREFIX : MessageKey.CONSOLE_PREFIX);
         // Parsed as one string: the last colour of the prefix is the base colour of the message
         audience.sendMessage(MINI_MESSAGE.deserialize(prefix + template, placeholders));
+    }
+
+    /** Text without the prefix. */
+    public @NotNull Component text(@NotNull MessageKey key) {
+        return MINI_MESSAGE.deserialize(templates.get(key));
+    }
+
+    /** Text for an item: the client makes it italic unless told otherwise. */
+    public @NotNull Component itemText(@NotNull MessageKey key) {
+        return upright(templates.get(key));
+    }
+
+    /** Lore cannot hold line breaks, so each line of the template is a text of its own. None if it is empty. */
+    public @NotNull @Unmodifiable List<Component> itemLines(@NotNull MessageKey key) {
+        return templates.get(key).lines().map(Messages::upright).toList();
+    }
+
+    private static Component upright(String template) {
+        return MINI_MESSAGE.deserialize(template).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
     /** {@code <world>} and {@code <position>}, which copies the coordinates when clicked. */

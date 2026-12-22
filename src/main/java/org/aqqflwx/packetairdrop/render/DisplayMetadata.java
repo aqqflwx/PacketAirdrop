@@ -3,7 +3,7 @@ package org.aqqflwx.packetairdrop.render;
 import lombok.experimental.UtilityClass;
 
 /**
- * Entity data indexes of displays. Checked against net.minecraft.world.entity.Display of 1.21.4;
+ * Entity data indexes of displays and interactions. Checked against the classes of a 1.21.4 server;
  * this is the only place to change if a new version moves them.
  */
 @UtilityClass
@@ -20,4 +20,8 @@ class DisplayMetadata {
     final int BLOCK_STATE = 23;
     final int ITEM = 23;
     final int ITEM_CONTEXT = 24;
+
+    final int INTERACTION_WIDTH = 8;
+    final int INTERACTION_HEIGHT = 9;
+    final int INTERACTION_RESPONSE = 10;
 }

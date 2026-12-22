@@ -2,8 +2,10 @@ package org.aqqflwx.packetairdrop.render;
 
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import lombok.RequiredArgsConstructor;
 import org.aqqflwx.packetairdrop.event.Airdrop;
 import org.aqqflwx.packetairdrop.event.AirdropListener;
@@ -11,10 +13,12 @@ import org.aqqflwx.packetairdrop.event.AirdropPhase;
 import org.aqqflwx.packetairdrop.event.AirdropPosition;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
@@ -26,9 +30,10 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
     private final Logger logger;
     private final Supplier<VisualSettings> currentSettings;
     private final BooleanSupplier debugEnabled;
+    private final Consumer<Player> onCapsuleClick;
 
     private boolean debug;
-    /** Read from network threads by {@link #onPacketSend}. */
+    /** Read from network threads. */
     private volatile ActiveScene scene;
 
     public void register() {
@@ -69,6 +74,17 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
         }
     }
 
+    /** Only compares the entity id; the click itself is handled on the main thread. */
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        ActiveScene current = scene;
+        UUID player = event.getUser().getUUID();
+        if (current != null && player != null && event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY
+                && current.click(player, new WrapperPlayClientInteractEntity(event).getEntityId())) {
+            event.setCancelled(true);
+        }
+    }
+
     private void createScene(Airdrop airdrop) {
         AirdropPosition position = airdrop.getPosition();
         World world = server.getWorld(position.world());
@@ -77,7 +93,7 @@ public final class SceneRenderer extends PacketListenerAbstract implements Airdr
             return;
         }
         debug = debugEnabled.getAsBoolean();
-        scene = new ActiveScene(airdrop, world, currentSettings.get());
+        scene = new ActiveScene(airdrop, world, currentSettings.get(), onCapsuleClick);
         if (debug) {
             logger.info("Scene started in world '" + world.getName() + "' at " + position.x() + " " + position.y()
                     + " " + position.z());

@@ -35,6 +35,19 @@ public enum MessageKey {
     RELOAD_RUNNING("command.reload-running"),
     RELOAD_FAILED("command.reload-failed"),
 
+    MENU_TITLE("menu.title"),
+    MENU_PRISMARINE_NAME("menu.prismarine-name"),
+    MENU_AMETHYST_NAME("menu.amethyst-name"),
+    MENU_ECHO_NAME("menu.echo-name"),
+    MENU_DESCRIPTION("menu.description"),
+    MENU_ACTION("menu.action"),
+
+    CLAIM_DONE("claim.done"),
+    CLAIM_TAKEN("claim.taken"),
+    CLAIM_NO_SPACE("claim.no-space"),
+    CLAIM_TOO_FAR("claim.too-far"),
+    CLAIM_CLOSED("claim.closed"),
+
     TIME_MINUTES("time.minutes"),
     TIME_SECONDS("time.seconds"),
 

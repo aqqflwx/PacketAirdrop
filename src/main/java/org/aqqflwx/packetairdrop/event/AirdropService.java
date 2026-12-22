@@ -6,6 +6,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -21,8 +22,13 @@ public final class AirdropService {
     private Airdrop current;
 
     public AirdropService(@NotNull List<AirdropListener> listeners, @NotNull Logger logger) {
-        this.listeners = List.copyOf(listeners);
+        this.listeners = new ArrayList<>(listeners);
         this.logger = logger;
+    }
+
+    /** For listeners that need this service themselves. */
+    public void addListener(@NotNull AirdropListener listener) {
+        listeners.add(listener);
     }
 
     /** The airdrop keeps the given durations and loot until it ends, whatever happens to the config. */
@@ -56,6 +62,15 @@ public final class AirdropService {
             throw new IllegalStateException("Cannot jump to " + phase);
         }
         enter(current, phase);
+    }
+
+    /**
+     * Removes the item from the airdrop for good. Only {@code ClaimService} may call this.
+     *
+     * @return false if the airdrop is not open or the item is gone, and then nothing must be given to the player
+     */
+    public boolean take(int lootIndex) {
+        return current != null && current.getPhase() == AirdropPhase.OPEN && current.take(lootIndex);
     }
 
     public void tick() {

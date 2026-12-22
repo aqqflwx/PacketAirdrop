@@ -7,6 +7,7 @@ import org.aqqflwx.packetairdrop.loot.RolledLoot;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Unmodifiable;
 
+import java.util.BitSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,6 +25,9 @@ public final class Airdrop {
     private final @NotNull PhaseDurations durations;
     @Getter
     private final @NotNull @Unmodifiable List<RolledLoot> loot;
+
+    /** Indexes in {@link #loot}. */
+    private final BitSet taken = new BitSet();
 
     @Getter
     private @NotNull AirdropPhase phase = AirdropPhase.ANNOUNCED;
@@ -47,14 +51,28 @@ public final class Airdrop {
         return ticks;
     }
 
+    public boolean isTaken(int lootIndex) {
+        return taken.get(lootIndex);
+    }
+
+    /** Returns false if there is no such item or somebody already has it. */
+    boolean take(int lootIndex) {
+        if (lootIndex < 0 || lootIndex >= loot.size() || taken.get(lootIndex)) {
+            return false;
+        }
+        taken.set(lootIndex);
+        return true;
+    }
+
     void enter(AirdropPhase phase) {
         this.phase = phase;
         phaseTick = 0;
     }
 
-    /** Returns true once the current phase has lasted its full time. */
+    /** Returns true once the current phase is over: its time is up, or all loot is taken. */
     boolean tick() {
         phaseTick++;
-        return phaseTick >= durations.ticks(phase);
+        boolean emptied = phase == AirdropPhase.OPEN && taken.cardinality() == loot.size();
+        return emptied || phaseTick >= durations.ticks(phase);
     }
 }

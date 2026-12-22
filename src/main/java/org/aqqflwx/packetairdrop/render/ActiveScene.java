@@ -13,6 +13,7 @@ import org.aqqflwx.packetairdrop.loot.RolledLoot;
 import org.aqqflwx.packetairdrop.scene.Cue;
 import org.aqqflwx.packetairdrop.scene.LootOrbit;
 import org.aqqflwx.packetairdrop.scene.Piece;
+import org.aqqflwx.packetairdrop.scene.PieceKind;
 import org.aqqflwx.packetairdrop.scene.RiftScene;
 import org.aqqflwx.packetairdrop.scene.SceneProgress;
 import org.bukkit.Location;
@@ -20,6 +21,7 @@ import org.bukkit.Material;
 import org.bukkit.Registry;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
@@ -30,7 +32,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 /** One airdrop on the screens of its viewers: sends them what changes and newcomers the whole picture. */
 final class ActiveScene {
@@ -45,31 +51,43 @@ final class ActiveScene {
     private final ViewerTracker tracker;
     private final Effects effects;
     private final BlockData shardBlock;
-    /** The rarest first, in case not all of them fit. */
+    /** Indexes of the loot shown above the flower, the rarest first in case not all of it fits. */
+    private final List<Integer> shownLoot;
     private final List<ItemStack> items;
     private final Rarity bestRarity;
+    private final Consumer<Player> onClick;
 
     private final SceneProgress progress = new SceneProgress();
     private final Map<Integer, VirtualDisplay> displays = new HashMap<>();
     private final PacketStats stats = new PacketStats();
 
+    /** Players who clicked since the last tick. A set, because one click may come as several packets. */
+    private final Set<UUID> clicks = ConcurrentHashMap.newKeySet();
+    /** Null unless the airdrop is open. Read from network threads. */
+    private volatile ClickTarget clickTarget;
+
     private Ground ground = Ground.nothing();
     private RiftScene scene;
     private Looks looks;
 
-    ActiveScene(@NotNull Airdrop airdrop, @NotNull World world, @NotNull VisualSettings settings) {
+    ActiveScene(@NotNull Airdrop airdrop, @NotNull World world, @NotNull VisualSettings settings,
+                @NotNull Consumer<Player> onClick) {
         this.airdrop = airdrop;
         this.world = world;
         this.settings = settings;
+        this.onClick = onClick;
         AirdropPosition position = airdrop.getPosition();
         Location center = new Location(world, position.x() + 0.5, position.y(), position.z() + 0.5);
         anchor = new Vector3d(center.getX(), center.getY(), center.getZ());
         tracker = new ViewerTracker(center, settings.viewDistance());
         shardBlock = Registry.MATERIAL.getOrThrow(settings.shardBlock()).createBlockData();
-        List<RolledLoot> loot = airdrop.getLoot().stream()
-                .sorted(Comparator.comparing((RolledLoot item) -> item.entry().rarity()).reversed()).toList();
-        items = loot.stream().limit(LootOrbit.MAX_ITEMS).map(LootItems::create).toList();
-        bestRarity = loot.isEmpty() ? Rarity.COMMON : loot.getFirst().entry().rarity();
+        List<RolledLoot> loot = airdrop.getLoot();
+        shownLoot = IntStream.range(0, loot.size()).boxed()
+                .sorted(Comparator.comparing((Integer index) -> loot.get(index).entry().rarity()).reversed())
+                .limit(LootOrbit.MAX_ITEMS).toList();
+        items = shownLoot.stream().map(index -> LootItems.create(loot.get(index))).toList();
+        bestRarity = loot.stream().map(item -> item.entry().rarity()).max(Comparator.naturalOrder())
+                .orElse(Rarity.COMMON);
         effects = new Effects(center, shardBlock, bestRarity);
         rebuild();
     }
@@ -90,12 +108,14 @@ final class ActiveScene {
         int tick = airdrop.getPhaseTick();
 
         ViewerTracker.Changes viewers = tracker.refresh();
-        if (!viewers.left().isEmpty() && !displays.isEmpty()) {
-            send(viewers.left(), List.of(destroy(displays.values())));
+        if (!viewers.left().isEmpty()) {
+            send(viewers.left(), destroyAll());
         }
 
-        List<Piece> pieces = scene.at(phase, tick);
+        List<Cue> cues = new ArrayList<>(scene.cuesAt(phase, tick));
+        List<Piece> pieces = withoutTaken(scene.at(phase, tick), cues);
         List<PacketWrapper<?>> difference = apply(progress.advance(pieces, tick));
+        difference.addAll(updateClickTarget(phase));
         List<Viewer> watching = new ArrayList<>(tracker.viewers());
         watching.removeAll(viewers.joined());
         send(watching, difference);
@@ -103,21 +123,72 @@ final class ActiveScene {
         if (!viewers.joined().isEmpty()) {
             List<PacketWrapper<?>> picture = new ArrayList<>();
             pieces.forEach(piece -> picture.addAll(displays.get(piece.index()).spawn(piece, looks.of(piece))));
+            if (clickTarget != null) {
+                picture.addAll(clickTarget.spawn());
+            }
             send(viewers.joined(), picture);
         }
 
-        for (Cue cue : scene.cuesAt(phase, tick)) {
+        for (Cue cue : cues) {
             BlockData dust = ground.middle().orElseGet(Material.STONE::createBlockData);
             stats.sent(effects.play(cue, dust, tracker.viewers()) * tracker.viewers().size());
         }
+        handleClicks();
         return stats.tick(tracker.viewers().size());
     }
 
     void remove() {
-        if (!displays.isEmpty()) {
-            send(tracker.viewers(), List.of(destroy(displays.values())));
-            displays.clear();
+        send(tracker.viewers(), destroyAll());
+        displays.clear();
+        clickTarget = null;
+    }
+
+    /** Called from network threads. Returns whether the click was meant for this scene. */
+    boolean click(@NotNull UUID player, int entityId) {
+        ClickTarget target = clickTarget;
+        if (target == null || target.getEntityId() != entityId) {
+            return false;
         }
+        clicks.add(player);
+        return true;
+    }
+
+    private void handleClicks() {
+        for (Viewer viewer : List.copyOf(tracker.viewers())) {
+            if (clicks.remove(viewer.player().getUniqueId()) && clickTarget != null) {
+                onClick.accept(viewer.player());
+            }
+        }
+        clicks.clear();
+    }
+
+    /** The box exists only while there is something to take. */
+    private List<PacketWrapper<?>> updateClickTarget(AirdropPhase phase) {
+        ClickTarget target = clickTarget;
+        if (phase == AirdropPhase.OPEN && target == null) {
+            clickTarget = new ClickTarget(anchor);
+            return clickTarget.spawn();
+        }
+        if (phase != AirdropPhase.OPEN && target != null) {
+            clickTarget = null;
+            return List.of(new WrapperPlayServerDestroyEntities(target.getEntityId()));
+        }
+        return List.of();
+    }
+
+    /** Drops the items that players already have and adds an effect for each that has just been taken. */
+    private List<Piece> withoutTaken(List<Piece> pieces, List<Cue> cues) {
+        List<Piece> left = new ArrayList<>(pieces.size());
+        for (Piece piece : pieces) {
+            boolean taken = piece.kind() == PieceKind.ITEM
+                    && airdrop.isTaken(shownLoot.get(piece.index() - LootOrbit.FIRST_INDEX));
+            if (!taken) {
+                left.add(piece);
+            } else if (displays.containsKey(piece.index())) {
+                cues.add(Cue.taken(piece));
+            }
+        }
+        return left;
     }
 
     void clientWasReset(@NotNull UUID player) {
@@ -157,6 +228,17 @@ final class ActiveScene {
             viewer.user().sendPacket(new WrapperPlayServerBundle());
             stats.sent(packets.size() + 2);
         }
+    }
+
+    private List<PacketWrapper<?>> destroyAll() {
+        List<PacketWrapper<?>> packets = new ArrayList<>();
+        if (!displays.isEmpty()) {
+            packets.add(destroy(displays.values()));
+        }
+        if (clickTarget != null) {
+            packets.add(new WrapperPlayServerDestroyEntities(clickTarget.getEntityId()));
+        }
+        return packets;
     }
 
     private static PacketWrapper<?> destroy(Collection<VirtualDisplay> displays) {

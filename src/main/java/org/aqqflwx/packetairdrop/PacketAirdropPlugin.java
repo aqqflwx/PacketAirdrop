@@ -1,6 +1,9 @@
 package org.aqqflwx.packetairdrop;
 
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.aqqflwx.packetairdrop.claim.ClaimCooldown;
+import org.aqqflwx.packetairdrop.claim.ClaimService;
+import org.aqqflwx.packetairdrop.claim.LootMenus;
 import org.aqqflwx.packetairdrop.command.AirdropCommand;
 import org.aqqflwx.packetairdrop.config.ConfigHolder;
 import org.aqqflwx.packetairdrop.config.ConfigParser;
@@ -40,11 +43,18 @@ public final class PacketAirdropPlugin extends JavaPlugin {
             return;
         }
 
-        renderer = new SceneRenderer(getServer(), getLogger(), () -> config.get().visual(),
-                () -> config.get().messages().isDebug());
-        renderer.register();
         airdrops = new AirdropService(
-                List.of(new ChatAnnouncer(getServer(), () -> config.get().messages()), renderer), getLogger());
+                List.of(new ChatAnnouncer(getServer(), () -> config.get().messages())), getLogger());
+        ClaimService claims = new ClaimService(airdrops, new ClaimCooldown(getServer()::getCurrentTick),
+                (airdrop, lootIndex, receiver) -> {
+                }, getLogger());
+        LootMenus menus = new LootMenus(claims, () -> config.get().messages());
+        getServer().getPluginManager().registerEvents(menus, this);
+        renderer = new SceneRenderer(getServer(), getLogger(), () -> config.get().visual(),
+                () -> config.get().messages().isDebug(), menus::open);
+        renderer.register();
+        airdrops.addListener(renderer);
+        airdrops.addListener(menus);
         getServer().getScheduler().runTaskTimer(this, this::tick, 1, 1);
 
         AirdropCommand command = new AirdropCommand(airdrops, config);

@@ -107,6 +107,19 @@ class ChatAnnouncerTest {
     }
 
     @Test
+    void itemTextIsUprightUnlessTheTemplateSaysOtherwise() {
+        assertEquals(TextDecoration.State.FALSE,
+                messages.itemText(MessageKey.MENU_ECHO_NAME).decoration(TextDecoration.ITALIC));
+
+        List<Component> description = messages.itemLines(MessageKey.MENU_DESCRIPTION);
+
+        assertEquals(2, description.size());
+        assertEquals(List.of("Внутри что-то едва слышно гудит.", "Разлом не говорит, что он принёс."), plain(description));
+        texts.set("menu.description", "");
+        assertEquals(List.of(), messages(false).itemLines(MessageKey.MENU_DESCRIPTION));
+    }
+
+    @Test
     void messageHasTheAgreedStyle() {
         start();
 

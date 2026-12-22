@@ -7,6 +7,7 @@ import org.aqqflwx.packetairdrop.config.ConfigParser;
 import org.aqqflwx.packetairdrop.event.AirdropService;
 import org.aqqflwx.packetairdrop.loot.BukkitItemCatalog;
 import org.aqqflwx.packetairdrop.message.ChatAnnouncer;
+import org.aqqflwx.packetairdrop.render.SceneRenderer;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -19,6 +20,7 @@ import java.util.List;
 public final class PacketAirdropPlugin extends JavaPlugin {
 
     private AirdropService airdrops;
+    private SceneRenderer renderer;
 
     @Override
     public void onEnable() {
@@ -34,12 +36,20 @@ public final class PacketAirdropPlugin extends JavaPlugin {
             return;
         }
 
-        airdrops = new AirdropService(List.of(new ChatAnnouncer(getServer(), () -> config.get().messages())), getLogger());
-        getServer().getScheduler().runTaskTimer(this, airdrops::tick, 1, 1);
+        renderer = new SceneRenderer(getServer(), getLogger(), () -> config.get().messages().isDebug());
+        renderer.register();
+        airdrops = new AirdropService(
+                List.of(new ChatAnnouncer(getServer(), () -> config.get().messages()), renderer), getLogger());
+        getServer().getScheduler().runTaskTimer(this, this::tick, 1, 1);
 
         AirdropCommand command = new AirdropCommand(airdrops, config);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(command.build(), "Ивент «Аирдроп»"));
+    }
+
+    private void tick() {
+        airdrops.tick();
+        renderer.tick();
     }
 
     private YamlConfiguration readBundledConfig() throws IOException, InvalidConfigurationException {
@@ -55,6 +65,7 @@ public final class PacketAirdropPlugin extends JavaPlugin {
         // Null if the plugin was disabled because of a broken config
         if (airdrops != null) {
             airdrops.stop();
+            renderer.unregister();
         }
     }
 }

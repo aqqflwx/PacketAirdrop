@@ -30,6 +30,7 @@ public enum MessageKey {
     ONLY_PLAYER("command.only-player"),
     STOPPED("command.stopped"),
     NOTHING_TO_STOP("command.nothing-to-stop"),
+    PHASE_STARTED("command.phase-started"),
     RELOADED("command.reloaded"),
     RELOAD_PROBLEMS("command.reload-problems"),
     RELOAD_RUNNING("command.reload-running"),

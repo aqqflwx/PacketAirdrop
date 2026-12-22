@@ -211,6 +211,31 @@ class AirdropCommandTest {
     }
 
     @Test
+    void phaseCommandIsHiddenWithoutDebug() {
+        assertThrows(CommandSyntaxException.class, () -> run(admin, "airdrop phase impact"));
+    }
+
+    @Test
+    void phaseCommandStartsAnyPhaseInDebug() throws Exception {
+        Path file = folder.resolve("config.yml");
+        Files.writeString(file, Files.readString(file) + "debug: true\n");
+        run(admin, "airdrop reload");
+
+        assertEquals(0, run(console, "airdrop phase impact"));
+        assertNull(airdrops.getCurrent());
+
+        assertEquals(1, run(admin, "airdrop phase impact"));
+        Airdrop airdrop = airdrops.getCurrent();
+        assertEquals(AirdropPhase.IMPACT, airdrop.getPhase());
+
+        assertEquals(1, run(console, "airdrop phase rift"));
+        assertSame(airdrop, airdrops.getCurrent());
+        assertEquals(AirdropPhase.RIFT, airdrop.getPhase());
+        assertThrows(CommandSyntaxException.class, () -> run(player, "airdrop phase rift"));
+        assertThrows(CommandSyntaxException.class, () -> run(admin, "airdrop phase finished"));
+    }
+
+    @Test
     void startIsRefusedWithoutUsableLoot() throws Exception {
         writeConfig(10, BAD_ENTRY);
         run(admin, "airdrop reload");

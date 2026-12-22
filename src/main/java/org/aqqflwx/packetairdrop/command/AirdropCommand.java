@@ -21,12 +21,14 @@ import org.aqqflwx.packetairdrop.message.Messages;
 import org.bukkit.Location;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** /airdrop, /airdrop start here, /airdrop stop, /airdrop reload. */
+/** /airdrop, /airdrop start here, /airdrop stop, /airdrop reload and the hidden /airdrop phase. */
 @RequiredArgsConstructor
 public final class AirdropCommand {
 
@@ -44,7 +46,30 @@ public final class AirdropCommand {
                 .then(admin("start").then(Commands.literal("here").executes(this::startHere)))
                 .then(admin("stop").executes(this::stop))
                 .then(admin("reload").executes(this::reload))
+                .then(debugPhases())
                 .build();
+    }
+
+    /** Hidden: exists only for administrators and only while debug is on. */
+    @ApiStatus.Internal
+    private LiteralArgumentBuilder<CommandSourceStack> debugPhases() {
+        LiteralArgumentBuilder<CommandSourceStack> phases = Commands.literal("phase")
+                .requires(source -> source.getSender().hasPermission(ADMIN) && config.get().messages().isDebug());
+        for (AirdropPhase phase : AirdropPhase.values()) {
+            if (!phase.isFinal()) {
+                phases.then(Commands.literal(phase.name().toLowerCase(Locale.ROOT))
+                        .executes(context -> showPhase(context, phase)));
+            }
+        }
+        return phases;
+    }
+
+    private int showPhase(CommandContext<CommandSourceStack> context, AirdropPhase phase) {
+        if (airdrops.getCurrent() == null && startHere(context) == FAILURE) {
+            return FAILURE;
+        }
+        airdrops.jumpTo(phase);
+        return succeed(context, MessageKey.PHASE_STARTED, config.get().messages().phase(phase));
     }
 
     /** Brigadier does not run a branch whose requirement is not met, and the server does not send it to the client. */

@@ -2,6 +2,7 @@ package org.aqqflwx.packetairdrop.event;
 
 import org.aqqflwx.packetairdrop.loot.LootRoller;
 import org.aqqflwx.packetairdrop.loot.LootTable;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -46,6 +47,15 @@ public final class AirdropService {
         }
         enter(current, AirdropPhase.ABORTED);
         return true;
+    }
+
+    /** Starts the given phase of the current airdrop right away, even if it has already been played. */
+    @ApiStatus.Internal
+    public void jumpTo(@NotNull AirdropPhase phase) {
+        if (current == null || current.getPhase().isFinal() || phase.isFinal()) {
+            throw new IllegalStateException("Cannot jump to " + phase);
+        }
+        enter(current, phase);
     }
 
     public void tick() {

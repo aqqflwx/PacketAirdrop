@@ -1,0 +1,199 @@
+package org.aqqflwx.packetairdrop.config;
+
+import lombok.RequiredArgsConstructor;
+import org.aqqflwx.packetairdrop.event.PhaseDurations;
+import org.aqqflwx.packetairdrop.loot.IntRange;
+import org.aqqflwx.packetairdrop.loot.ItemCatalog;
+import org.aqqflwx.packetairdrop.loot.LootEntry;
+import org.aqqflwx.packetairdrop.loot.LootTable;
+import org.aqqflwx.packetairdrop.loot.Rarity;
+import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.jetbrains.annotations.NotNull;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Turns config.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases and rolls
+ * fall back to defaults, loot entries are skipped, and each case is reported with the path to the value.
+ */
+@RequiredArgsConstructor
+public final class ConfigParser {
+
+    private static final int DEFAULT_ANNOUNCE_SECONDS = 60;
+    private static final int DEFAULT_SEALED_SECONDS = 120;
+    private static final int DEFAULT_OPEN_SECONDS = 90;
+    private static final int MAX_PHASE_SECONDS = 3600;
+
+    private static final IntRange DEFAULT_ROLLS = new IntRange(5, 9);
+    /** Slots in the largest chest menu. */
+    private static final int MAX_ROLLS = 54;
+    private static final int MAX_ENCHANTMENT_LEVEL = 255;
+
+    private static final Pattern AMOUNT = Pattern.compile("(\\d{1,4})(?:\\s*-\\s*(\\d{1,4}))?");
+
+    private final ItemCatalog items;
+
+    /**
+     * @throws InvalidConfigurationException if the file is not valid YAML.
+     *         {@link YamlConfiguration#loadConfiguration(File)} would log this and return an empty config
+     */
+    public @NotNull ConfigResult load(@NotNull File file) throws IOException, InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.load(file);
+        return parse(yaml);
+    }
+
+    public @NotNull ConfigResult parse(@NotNull ConfigurationSection root) {
+        List<String> problems = new ArrayList<>();
+        PhaseDurations phases = PhaseDurations.ofSeconds(
+                parseSeconds(root, "phases.announce", DEFAULT_ANNOUNCE_SECONDS, problems),
+                parseSeconds(root, "phases.sealed", DEFAULT_SEALED_SECONDS, problems),
+                parseSeconds(root, "phases.open", DEFAULT_OPEN_SECONDS, problems));
+        LootTable loot = new LootTable(parseRolls(root, problems), parseEntries(root, problems));
+        return new ConfigResult(new PluginConfig(phases, loot), problems);
+    }
+
+    private int parseSeconds(ConfigurationSection root, String path, int fallback, List<String> problems) {
+        Object value = root.get(path);
+        if (isIntBetween(value, 1, MAX_PHASE_SECONDS)) {
+            return (int) value;
+        }
+        problems.add(path + ": expected seconds from 1 to " + MAX_PHASE_SECONDS + ", got " + describe(value)
+                + "; using " + fallback);
+        return fallback;
+    }
+
+    private IntRange parseRolls(ConfigurationSection root, List<String> problems) {
+        Object min = root.get("loot.rolls.min");
+        Object max = root.get("loot.rolls.max");
+        if (isIntBetween(min, 1, MAX_ROLLS) && isIntBetween(max, 1, MAX_ROLLS) && (int) min <= (int) max) {
+            return new IntRange((int) min, (int) max);
+        }
+        problems.add("loot.rolls: expected min and max from 1 to " + MAX_ROLLS + " with min not above max, got min "
+                + describe(min) + " and max " + describe(max) + "; using " + DEFAULT_ROLLS.min() + " and "
+                + DEFAULT_ROLLS.max());
+        return DEFAULT_ROLLS;
+    }
+
+    private List<LootEntry> parseEntries(ConfigurationSection root, List<String> problems) {
+        List<LootEntry> entries = new ArrayList<>();
+        Object value = root.get("loot.entries");
+        if (value instanceof List<?> list) {
+            for (int i = 0; i < list.size(); i++) {
+                parseEntry(list.get(i), "loot.entries[" + i + "]", entries, problems);
+            }
+        } else {
+            problems.add("loot.entries: expected a list, got " + describe(value));
+        }
+        if (entries.isEmpty()) {
+            problems.add("loot.entries: no usable entries, airdrops will not start");
+        }
+        return entries;
+    }
+
+    /** Checks every field before giving up, so that all mistakes in an entry are reported at once. */
+    private void parseEntry(Object value, String path, List<LootEntry> entries, List<String> problems) {
+        if (!(value instanceof Map<?, ?> raw)) {
+            problems.add(path + ": expected an entry with item, amount, weight and rarity, got " + describe(value)
+                    + "; skipped");
+            return;
+        }
+        List<String> errors = new ArrayList<>();
+        NamespacedKey item = parseKey(raw.get("item"));
+        OptionalInt maxStackSize = item == null ? OptionalInt.empty() : items.maxStackSize(item);
+        if (maxStackSize.isEmpty()) {
+            errors.add(path + ".item: unknown item " + describe(raw.get("item")));
+        }
+        IntRange amount = parseAmount(raw.get("amount"));
+        if (amount == null) {
+            errors.add(path + ".amount: expected a positive number or a range like 4-12, got "
+                    + describe(raw.get("amount")));
+        } else if (maxStackSize.isPresent() && amount.max() > maxStackSize.getAsInt()) {
+            errors.add(path + ".amount: " + amount.max() + " is more than a full stack of " + maxStackSize.getAsInt());
+        }
+        Object weight = raw.get("weight");
+        if (!isIntBetween(weight, 1, Integer.MAX_VALUE)) {
+            errors.add(path + ".weight: expected a positive integer, got " + describe(weight));
+        }
+        Rarity rarity = parseRarity(raw.get("rarity"));
+        if (rarity == null) {
+            errors.add(path + ".rarity: expected one of " + Arrays.toString(Rarity.values()) + ", got "
+                    + describe(raw.get("rarity")));
+        }
+        Map<NamespacedKey, Integer> enchantments =
+                parseEnchantments(raw.get("enchantments"), path + ".enchantments", errors);
+
+        if (errors.isEmpty()) {
+            entries.add(new LootEntry(item, amount, (int) weight, rarity, enchantments));
+        } else {
+            errors.forEach(error -> problems.add(error + "; entry skipped"));
+        }
+    }
+
+    private Map<NamespacedKey, Integer> parseEnchantments(Object value, String path, List<String> errors) {
+        Map<NamespacedKey, Integer> enchantments = new HashMap<>();
+        if (value == null) {
+            return enchantments;
+        }
+        if (!(value instanceof Map<?, ?> raw)) {
+            errors.add(path + ": expected pairs like sharpness: 5, got " + describe(value));
+            return enchantments;
+        }
+        raw.forEach((name, level) -> {
+            NamespacedKey key = parseKey(name);
+            if (key == null || !items.hasEnchantment(key)) {
+                errors.add(path + "." + name + ": unknown enchantment");
+            } else if (!isIntBetween(level, 1, MAX_ENCHANTMENT_LEVEL)) {
+                errors.add(path + "." + name + ": expected a level from 1 to " + MAX_ENCHANTMENT_LEVEL + ", got "
+                        + describe(level));
+            } else {
+                enchantments.put(key, (int) level);
+            }
+        });
+        return enchantments;
+    }
+
+    private static NamespacedKey parseKey(Object value) {
+        return value instanceof String name ? NamespacedKey.fromString(name.toLowerCase(Locale.ROOT)) : null;
+    }
+
+    private static IntRange parseAmount(Object value) {
+        Matcher matcher = AMOUNT.matcher(String.valueOf(value));
+        if (!matcher.matches()) {
+            return null;
+        }
+        int min = Integer.parseInt(matcher.group(1));
+        int max = matcher.group(2) == null ? min : Integer.parseInt(matcher.group(2));
+        return min >= 1 && min <= max ? new IntRange(min, max) : null;
+    }
+
+    private static Rarity parseRarity(Object value) {
+        for (Rarity rarity : Rarity.values()) {
+            if (rarity.name().equalsIgnoreCase(String.valueOf(value))) {
+                return rarity;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isIntBetween(Object value, int min, int max) {
+        return value instanceof Integer number && number >= min && number <= max;
+    }
+
+    private static String describe(Object value) {
+        return value == null ? "nothing" : "'" + value + "'";
+    }
+}

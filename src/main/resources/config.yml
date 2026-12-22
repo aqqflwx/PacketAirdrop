@@ -1,0 +1,22 @@
+# Длительность фаз в секундах, от 1 до 3600
+phases:
+  announce: 60       # от объявления до появления разлома
+  sealed: 120        # капсула на земле, но ещё закрыта
+  open: 90           # сколько времени можно забирать лут
+
+loot:
+  # Сколько предметов выпадает за один ивент, от 1 до 54
+  rolls: { min: 5, max: 9 }
+  # amount — число или диапазон, не больше полного стака
+  # weight — чем больше, тем чаще выпадает
+  # rarity — COMMON, RARE или LEGENDARY
+  # enchantments — необязательно, уровень от 1 до 255
+  entries:
+    - { item: DIAMOND, amount: 4-12, weight: 40, rarity: RARE }
+    - { item: GOLDEN_APPLE, amount: 2-6, weight: 45, rarity: COMMON }
+    - { item: ENCHANTED_GOLDEN_APPLE, amount: 1, weight: 3, rarity: LEGENDARY }
+    - item: NETHERITE_SWORD
+      amount: 1
+      weight: 5
+      rarity: LEGENDARY
+      enchantments: { sharpness: 5, fire_aspect: 2 }

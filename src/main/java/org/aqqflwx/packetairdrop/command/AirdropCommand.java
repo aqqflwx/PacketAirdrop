@@ -23,6 +23,7 @@ import org.aqqflwx.packetairdrop.message.MessageKey;
 import org.aqqflwx.packetairdrop.message.Messages;
 import org.aqqflwx.packetairdrop.storage.PlayerStats;
 import org.bukkit.Location;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.ApiStatus;
@@ -46,6 +47,7 @@ public final class AirdropCommand {
     private static final String USE = "packetairdrop.use";
     private static final String ADMIN = "packetairdrop.admin";
     private static final int FAILURE = 0;
+    /** There are circled digits only for so many places in {@link Messages#place}. */
     private static final int TOP_SIZE = 10;
 
     /** Lets tests run without a database. */
@@ -145,8 +147,15 @@ public final class AirdropCommand {
                 return;
             }
             reply(context, MessageKey.TOP_HEADER);
-            for (int i = 0; i < top.size(); i++) {
-                reply(context, MessageKey.TOP_LINE, Messages.number("place", i + 1), describe(top.get(i)));
+            CommandSender sender = context.getSource().getSender();
+            for (int place = 1; place <= top.size(); place++) {
+                MessageKey line = switch (place) {
+                    case 1 -> MessageKey.TOP_FIRST;
+                    case 2 -> MessageKey.TOP_SECOND;
+                    case 3 -> MessageKey.TOP_THIRD;
+                    default -> MessageKey.TOP_LINE;
+                };
+                config.get().messages().sendLine(sender, line, Messages.place(sender, place), describe(top.get(place - 1)));
             }
         });
         return Command.SINGLE_SUCCESS;

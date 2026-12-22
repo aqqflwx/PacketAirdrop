@@ -53,13 +53,27 @@ public final class Messages {
 
     /** Players get the decorated prefix, everyone else the one that is readable in a console. */
     public void send(@NotNull Audience audience, @NotNull MessageKey key, @NotNull TagResolver... placeholders) {
+        send(audience, templates.get(audience instanceof Player ? MessageKey.PREFIX : MessageKey.CONSOLE_PREFIX),
+                key, placeholders);
+    }
+
+    /** For the lines of a list whose header already has the prefix. */
+    public void sendLine(@NotNull Audience audience, @NotNull MessageKey key, @NotNull TagResolver... placeholders) {
+        send(audience, "", key, placeholders);
+    }
+
+    private void send(Audience audience, String prefix, MessageKey key, TagResolver... placeholders) {
         String template = templates.get(key);
-        if (template.isEmpty()) {
-            return;
+        if (!template.isEmpty()) {
+            // Parsed as one string: the last colour of the prefix is the base colour of the message
+            audience.sendMessage(MINI_MESSAGE.deserialize(prefix + template, placeholders));
         }
-        String prefix = templates.get(audience instanceof Player ? MessageKey.PREFIX : MessageKey.CONSOLE_PREFIX);
-        // Parsed as one string: the last colour of the prefix is the base colour of the message
-        audience.sendMessage(MINI_MESSAGE.deserialize(prefix + template, placeholders));
+    }
+
+    /** {@code <place>} from 1 to 10: a circled digit for players, a plain one for consoles that cannot show it. */
+    public static @NotNull TagResolver place(@NotNull Audience audience, int place) {
+        return Placeholder.unparsed("place", audience instanceof Player
+                ? Character.toString('①' + place - 1) : place + ".");
     }
 
     /** Text without the prefix. */

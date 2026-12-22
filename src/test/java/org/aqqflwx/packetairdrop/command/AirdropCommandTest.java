@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -243,12 +244,28 @@ class AirdropCommandTest {
         database.players.add(new PlayerStats(UUID.randomUUID(), "Steve", 12, 3));
         database.players.add(new PlayerStats(UUID.randomUUID(), "Alex", 7, 0));
         run(player, "airdrop top");
+        run(console, "airdrop top");
 
         assertEquals(List.of(
                 "🌏 Аирдроп ▶ Пока никто ничего не забирал",
-                "🌏 Аирдроп ▶ Больше всех забрали из капсул:",
-                "🌏 Аирдроп ▶ 1. Steve: предметов 12, легендарных 3",
-                "🌏 Аирдроп ▶ 2. Alex: предметов 7, легендарных 0"), replies);
+                "🌏 Аирдроп ▶ Лучшие охотники за капсулами",
+                "   ① Steve — предметов: 12 • легендарных: 3",
+                "   ② Alex — предметов: 7 • легендарных: 0",
+                "[Аирдроп] Лучшие охотники за капсулами",
+                "   1. Steve — предметов: 12 • легендарных: 3",
+                "   2. Alex — предметов: 7 • легендарных: 0"), replies);
+    }
+
+    @Test
+    void topShowsAllTenCircledDigits() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            database.players.add(new PlayerStats(UUID.randomUUID(), "P", 1, 0));
+        }
+
+        run(player, "airdrop top");
+
+        assertEquals("①②③④⑤⑥⑦⑧⑨⑩",
+                replies.stream().skip(1).map(line -> line.strip().substring(0, 1)).collect(Collectors.joining()));
     }
 
     @Test

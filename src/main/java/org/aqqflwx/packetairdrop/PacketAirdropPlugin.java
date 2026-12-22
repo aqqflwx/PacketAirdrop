@@ -5,13 +5,15 @@ import org.aqqflwx.packetairdrop.command.AirdropCommand;
 import org.aqqflwx.packetairdrop.config.ConfigHolder;
 import org.aqqflwx.packetairdrop.config.ConfigParser;
 import org.aqqflwx.packetairdrop.event.AirdropService;
-import org.aqqflwx.packetairdrop.event.ChatAnnouncer;
 import org.aqqflwx.packetairdrop.loot.BukkitItemCatalog;
+import org.aqqflwx.packetairdrop.message.ChatAnnouncer;
 import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.Reader;
 import java.util.List;
 
 public final class PacketAirdropPlugin extends JavaPlugin {
@@ -21,9 +23,10 @@ public final class PacketAirdropPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        ConfigHolder config = new ConfigHolder(new ConfigParser(new BukkitItemCatalog()),
-                new File(getDataFolder(), "config.yml"), getLogger());
+        ConfigHolder config;
         try {
+            config = new ConfigHolder(new ConfigParser(new BukkitItemCatalog(), readBundledConfig()),
+                    new File(getDataFolder(), "config.yml"), getLogger());
             config.load();
         } catch (IOException | InvalidConfigurationException e) {
             getLogger().severe("Cannot read config.yml, disabling the plugin: " + e.getMessage());
@@ -31,12 +34,20 @@ public final class PacketAirdropPlugin extends JavaPlugin {
             return;
         }
 
-        airdrops = new AirdropService(List.of(new ChatAnnouncer(getServer())), getLogger());
+        airdrops = new AirdropService(List.of(new ChatAnnouncer(getServer(), () -> config.get().messages())), getLogger());
         getServer().getScheduler().runTaskTimer(this, airdrops::tick, 1, 1);
 
         AirdropCommand command = new AirdropCommand(airdrops, config);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(command.build(), "Ивент «Аирдроп»"));
+    }
+
+    private YamlConfiguration readBundledConfig() throws IOException, InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try (Reader reader = getTextResource("config.yml")) {
+            yaml.load(reader);
+        }
+        return yaml;
     }
 
     @Override

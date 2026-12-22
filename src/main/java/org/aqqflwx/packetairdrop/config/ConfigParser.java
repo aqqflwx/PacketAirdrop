@@ -7,6 +7,8 @@ import org.aqqflwx.packetairdrop.loot.ItemCatalog;
 import org.aqqflwx.packetairdrop.loot.LootEntry;
 import org.aqqflwx.packetairdrop.loot.LootTable;
 import org.aqqflwx.packetairdrop.loot.Rarity;
+import org.aqqflwx.packetairdrop.message.MessageKey;
+import org.aqqflwx.packetairdrop.message.Messages;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -17,6 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,8 +29,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Turns config.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases and rolls
- * fall back to defaults, loot entries are skipped, and each case is reported with the path to the value.
+ * Turns config.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases, rolls and
+ * messages fall back to defaults, loot entries are skipped, and each case is reported with the path to the value.
  */
 @RequiredArgsConstructor
 public final class ConfigParser {
@@ -45,6 +48,8 @@ public final class ConfigParser {
     private static final Pattern AMOUNT = Pattern.compile("(\\d{1,4})(?:\\s*-\\s*(\\d{1,4}))?");
 
     private final ItemCatalog items;
+    /** The config.yml from the jar, the only place where default messages are written. */
+    private final ConfigurationSection bundled;
 
     /**
      * @throws InvalidConfigurationException if the file is not valid YAML.
@@ -63,7 +68,7 @@ public final class ConfigParser {
                 parseSeconds(root, "phases.sealed", DEFAULT_SEALED_SECONDS, problems),
                 parseSeconds(root, "phases.open", DEFAULT_OPEN_SECONDS, problems));
         LootTable loot = new LootTable(parseRolls(root, problems), parseEntries(root, problems));
-        return new ConfigResult(new PluginConfig(phases, loot), problems);
+        return new ConfigResult(new PluginConfig(phases, loot, parseMessages(root, problems)), problems);
     }
 
     private int parseSeconds(ConfigurationSection root, String path, int fallback, List<String> problems) {
@@ -164,6 +169,37 @@ public final class ConfigParser {
             }
         });
         return enchantments;
+    }
+
+    private Messages parseMessages(ConfigurationSection root, List<String> problems) {
+        // A config from an older version has no such section at all: one warning is enough
+        boolean hasSection = root.getConfigurationSection("messages") != null;
+        if (!hasSection) {
+            problems.add("messages: no such section; using default messages");
+        }
+        Map<MessageKey, String> templates = new EnumMap<>(MessageKey.class);
+        for (MessageKey key : MessageKey.values()) {
+            String path = "messages." + key.path();
+            Object value = root.get(path);
+            if (value instanceof String template && Messages.isValid(template)) {
+                templates.put(key, template);
+                continue;
+            }
+            templates.put(key, bundled.getString(path));
+            if (hasSection) {
+                problems.add(path + ": expected MiniMessage text in quotes, got " + describe(value)
+                        + "; using the default");
+            }
+        }
+        return new Messages(templates, parseDebug(root, problems));
+    }
+
+    private boolean parseDebug(ConfigurationSection root, List<String> problems) {
+        Object value = root.get("debug");
+        if (value != null && !(value instanceof Boolean)) {
+            problems.add("debug: expected true or false, got " + describe(value) + "; using false");
+        }
+        return Boolean.TRUE.equals(value);
     }
 
     private static NamespacedKey parseKey(Object value) {

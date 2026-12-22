@@ -6,7 +6,9 @@ import org.aqqflwx.packetairdrop.loot.IntRange;
 import org.aqqflwx.packetairdrop.loot.ItemCatalog;
 import org.aqqflwx.packetairdrop.loot.LootEntry;
 import org.aqqflwx.packetairdrop.loot.Rarity;
+import org.aqqflwx.packetairdrop.message.MessageKey;
 import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -18,12 +20,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,7 +36,7 @@ class ConfigParserTest {
 
     private static final String VALID_ENTRY = "{ item: DIAMOND, amount: 4-12, weight: 40, rarity: RARE }";
 
-    private final ConfigParser parser = new ConfigParser(new FakeCatalog());
+    private final ConfigParser parser = new ConfigParser(new FakeCatalog(), BundledConfig.yaml());
 
     @Test
     void bundledConfigHasNoProblems() throws Exception {
@@ -140,6 +145,54 @@ class ConfigParserTest {
         assertSingleProblem(result, "loot.entries[0]: ");
     }
 
+    @Test
+    void missingMessagesSectionIsReportedOnce() {
+        ConfigResult result = parser.parse(new YamlConfiguration());
+
+        assertEquals(1, result.problems().stream().filter(problem -> problem.startsWith("messages")).count());
+        assertFalse(result.config().messages().isDebug());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5", "'§cкрасный'", "[a, b]", "~"})
+    void badMessageFallsBackToDefault(String value) throws Exception {
+        YamlConfiguration yaml = BundledConfig.yaml();
+        YamlConfiguration broken = new YamlConfiguration();
+        broken.loadFromString("value: " + value);
+        yaml.set("messages.command.started", broken.get("value"));
+
+        assertSingleProblem(parser.parse(yaml), "messages.command.started: ");
+    }
+
+    @Test
+    void emptyMessageIsAllowed() {
+        YamlConfiguration yaml = BundledConfig.yaml();
+        yaml.set("messages.command.started", "");
+
+        assertEquals(List.of(), parser.parse(yaml).problems());
+    }
+
+    @Test
+    void readsDebug() {
+        YamlConfiguration yaml = BundledConfig.yaml();
+        yaml.set("debug", true);
+        assertTrue(parser.parse(yaml).config().messages().isDebug());
+
+        yaml.set("debug", "maybe");
+        ConfigResult result = parser.parse(yaml);
+        assertFalse(result.config().messages().isDebug());
+        assertSingleProblem(result, "debug: ");
+    }
+
+    @Test
+    void bundledConfigHasNoUnusedMessages() {
+        Set<String> used = Arrays.stream(MessageKey.values()).map(MessageKey::path).collect(Collectors.toSet());
+        ConfigurationSection messages = BundledConfig.yaml().getConfigurationSection("messages");
+
+        assertEquals(used, messages.getKeys(true).stream()
+                .filter(path -> !messages.isConfigurationSection(path)).collect(Collectors.toSet()));
+    }
+
     private ConfigResult parse(String minRolls, String maxRolls, String sealed, String... entries)
             throws InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
@@ -150,6 +203,7 @@ class ConfigParserTest {
                   entries:
                     - %s
                 """.formatted(sealed, minRolls, maxRolls, String.join("\n    - ", entries)));
+        yaml.set("messages", BundledConfig.yaml().getConfigurationSection("messages"));
         return parser.parse(yaml);
     }
 

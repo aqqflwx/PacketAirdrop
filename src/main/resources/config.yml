@@ -20,3 +20,67 @@ loot:
       weight: 5
       rarity: LEGENDARY
       enchantments: { sharpness: 5, fire_aspect: 2 }
+
+# Сообщать в чат обо всех фазах, а не только о важных
+debug: false
+
+# Формат — MiniMessage: https://docs.papermc.io/adventure/minimessage/format/
+# Пустая строка '' отключает сообщение
+# Подстановки: <time>, <world>, <position> (копируется по клику), <count> — в broadcast и debug
+messages:
+  prefix: '<#B388FF>🌏 <underlined>Аирдроп</underlined> <dark_gray>▶ <#ECE9F5>'
+  # Вместо prefix в консоли: не каждая консоль умеет показывать 🌏 и ▶
+  console-prefix: '[Аирдроп] '
+
+  # Видят все
+  broadcast:
+    announced: 'Разлом откроется через <time>. Мир <world>, координаты <#FFD54F><position></#FFD54F>'
+    sealed: 'Капсула упала и начнёт раскрываться через <time>. Координаты <#FFD54F><position></#FFD54F>'
+    open: 'Капсула открыта! Предметов: <#FFD54F><count></#FFD54F>, до закрытия <time>'
+    finished: 'Ивент завершён'
+    aborted: 'Ивент остановлен'
+
+  # Видят все, но только при debug: true
+  debug:
+    rift: 'Разлом открылся'
+    falling: 'Капсула падает'
+    hover: 'Капсула зависла над землёй'
+    impact: 'Удар'
+    bloom: 'Капсула раскрывается'
+    collapse: 'Капсула схлопывается'
+
+  # Ответы на команды. В status-* есть ещё <phase>
+  command:
+    status-none: 'Сейчас ивента нет'
+    status-before-open: 'Мир <world>, координаты <#FFD54F><position></#FFD54F>. Фаза: <phase>. До открытия <time>'
+    status-open: 'Мир <world>, координаты <#FFD54F><position></#FFD54F>. Фаза: <phase>. До закрытия <time>'
+    status-ending: 'Мир <world>, координаты <#FFD54F><position></#FFD54F>. Фаза: <phase>'
+    started: 'Вы запустили ивент'
+    already-running: '<#FF6B6B>Ивент уже идёт'
+    no-loot: '<#FF6B6B>Ивент не запущен: в config.yml нет ни одной годной записи лута'
+    only-player: '<#FF6B6B>Эту команду может выполнить только игрок: ивент запускается там, где он стоит'
+    stopped: 'Вы остановили ивент'
+    nothing-to-stop: '<#FF6B6B>Останавливать нечего: ивента нет'
+    reloaded: 'Конфиг перечитан. Записей лута: <#FFD54F><entries></#FFD54F>, предупреждений: <#FFD54F><problems></#FFD54F>'
+    reload-problems: '<#FF6B6B>Что не так в конфиге, написано в консоли'
+    reload-running: 'Идущий ивент закончится на старых настройках'
+    reload-failed: '<#FF6B6B>config.yml не прочитан, работает прежний конфиг. <error>'
+
+  # Из этого собирается <time>, нулевая часть не показывается
+  time:
+    minutes: '<#FFD54F><minutes></#FFD54F> мин'
+    seconds: '<#FFD54F><seconds></#FFD54F> с'
+
+  # Подставляется в <phase>
+  phase-names:
+    announced: 'предвестник'
+    rift: 'разлом'
+    falling: 'падение'
+    hover: 'зависание'
+    impact: 'удар'
+    sealed: 'печать'
+    bloom: 'раскрытие'
+    open: 'лут открыт'
+    collapse: 'схлопывание'
+    finished: 'завершён'
+    aborted: 'остановлен'

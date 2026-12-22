@@ -14,6 +14,7 @@ import org.aqqflwx.packetairdrop.event.AirdropPhase;
 import org.aqqflwx.packetairdrop.event.AirdropPosition;
 import org.aqqflwx.packetairdrop.event.AirdropService;
 import org.aqqflwx.packetairdrop.loot.ItemCatalog;
+import org.aqqflwx.packetairdrop.storage.PlayerStats;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
@@ -32,8 +33,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -56,6 +60,8 @@ class AirdropCommandTest {
     private final CommandSourceStack admin = source(playerWith(USE, ADMIN));
     private final CommandSourceStack console = source(consoleSender());
 
+    private final TestDatabase database = new TestDatabase();
+
     @TempDir
     private Path folder;
     private AirdropService airdrops;
@@ -70,14 +76,14 @@ class AirdropCommandTest {
                 folder.resolve("config.yml").toFile(), messagesFile.toFile(), logger);
         config.load();
         airdrops = new AirdropService(List.of(), logger);
-        dispatcher.getRoot().addChild(new AirdropCommand(airdrops, config).build());
+        dispatcher.getRoot().addChild(new AirdropCommand(airdrops, config, database, Runnable::run, logger).build());
     }
 
     @Test
     void adminSubcommandsAreVisibleOnlyToAdmins() {
-        assertEquals(List.of("reload", "start", "stop"), visibleSubcommands(admin));
-        assertEquals(List.of("reload", "start", "stop"), visibleSubcommands(console));
-        assertEquals(List.of(), visibleSubcommands(player));
+        assertEquals(List.of("reload", "start", "stats", "stop", "top"), visibleSubcommands(admin));
+        assertEquals(List.of("reload", "start", "stats", "stop", "top"), visibleSubcommands(console));
+        assertEquals(List.of("stats", "top"), visibleSubcommands(player));
     }
 
     @ParameterizedTest
@@ -211,6 +217,52 @@ class AirdropCommandTest {
     }
 
     @Test
+    void showsOwnStatsAndStatsOfAnotherPlayer() throws Exception {
+        database.players.add(new PlayerStats(UUID.randomUUID(), "Steve", 12, 3));
+
+        run(player, "airdrop stats");
+        run(player, "airdrop stats Alex");
+        run(console, "airdrop stats Steve");
+
+        assertEquals(List.of(
+                "🌏 Аирдроп ▶ Статистика Steve: предметов 12, из них легендарных 3",
+                "🌏 Аирдроп ▶ Игрок Alex ещё ничего не забирал",
+                "[Аирдроп] Статистика Steve: предметов 12, из них легендарных 3"), replies);
+    }
+
+    @Test
+    void consoleMustNameThePlayer() throws Exception {
+        assertEquals(0, run(console, "airdrop stats"));
+
+        assertEquals(List.of("[Аирдроп] Укажите игрока: /airdrop stats [игрок]"), replies);
+    }
+
+    @Test
+    void showsTop() throws Exception {
+        run(player, "airdrop top");
+        database.players.add(new PlayerStats(UUID.randomUUID(), "Steve", 12, 3));
+        database.players.add(new PlayerStats(UUID.randomUUID(), "Alex", 7, 0));
+        run(player, "airdrop top");
+
+        assertEquals(List.of(
+                "🌏 Аирдроп ▶ Пока никто ничего не забирал",
+                "🌏 Аирдроп ▶ Больше всех забрали из капсул:",
+                "🌏 Аирдроп ▶ 1. Steve: предметов 12, легендарных 3",
+                "🌏 Аирдроп ▶ 2. Alex: предметов 7, легендарных 0"), replies);
+    }
+
+    @Test
+    void databaseFailureIsReportedToThePlayer() throws Exception {
+        database.failure = new IllegalStateException("test");
+
+        run(player, "airdrop stats");
+        run(player, "airdrop top");
+
+        assertEquals(List.of("🌏 Аирдроп ▶ База данных не отвечает, попробуйте позже",
+                "🌏 Аирдроп ▶ База данных не отвечает, попробуйте позже"), replies);
+    }
+
+    @Test
     void phaseCommandIsHiddenWithoutDebug() {
         assertThrows(CommandSyntaxException.class, () -> run(admin, "airdrop phase impact"));
     }
@@ -292,6 +344,7 @@ class AirdropCommandTest {
         return fake(Player.class, (method, args) -> switch (method) {
             case "hasPermission" -> Set.of(permissions).contains((String) args[0]);
             case "getWorld" -> world;
+            case "getName" -> "Steve";
             case "getLocation" -> new Location(world, -10.5, 64.0, 20.5);
             case "sendMessage" -> reply(args);
             default -> throw new UnsupportedOperationException(method);
@@ -318,6 +371,24 @@ class AirdropCommandTest {
 
     private interface Answers {
         Object answer(String method, Object[] args);
+    }
+
+    private static final class TestDatabase implements AirdropCommand.StatsSource {
+
+        private final List<PlayerStats> players = new ArrayList<>();
+        private RuntimeException failure;
+
+        @Override
+        public CompletableFuture<Optional<PlayerStats>> stats(String playerName) {
+            return failure != null ? CompletableFuture.failedFuture(failure) : CompletableFuture.completedFuture(
+                    players.stream().filter(player -> player.playerName().equals(playerName)).findFirst());
+        }
+
+        @Override
+        public CompletableFuture<List<PlayerStats>> top(int limit) {
+            return failure != null ? CompletableFuture.failedFuture(failure)
+                    : CompletableFuture.completedFuture(List.copyOf(players));
+        }
     }
 
     private static final class AnyItemCatalog implements ItemCatalog {

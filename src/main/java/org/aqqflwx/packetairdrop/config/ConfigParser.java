@@ -213,15 +213,24 @@ public final class ConfigParser {
 
     private Map<MessageKey, String> parseTemplates(ConfigurationSection texts, List<String> problems) {
         Map<MessageKey, String> templates = new EnumMap<>(MessageKey.class);
+        List<String> missing = new ArrayList<>();
         for (MessageKey key : MessageKey.values()) {
             Object value = texts.get(key.path());
             if (value instanceof String template && Messages.isValid(template)) {
                 templates.put(key, template);
             } else {
                 templates.put(key, defaultMessages.getString(key.path()));
+                if (value == null) {
+                    missing.add(key.path());
+                    continue;
+                }
                 problems.add(key.path() + ": expected MiniMessage text in quotes, got " + describe(value)
                         + "; using the default");
             }
+        }
+        // After an update a file from an older version lacks many texts at once
+        if (!missing.isEmpty()) {
+            problems.add("missing texts, using defaults: " + String.join(", ", missing));
         }
         return templates;
     }

@@ -264,7 +264,7 @@ class ConfigParserTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"5", "'§cкрасный'", "[a, b]", "~"})
+    @ValueSource(strings = {"5", "'§cкрасный'", "[a, b]"})
     void badMessageFallsBackToDefault(String value) throws Exception {
         YamlConfiguration broken = new YamlConfiguration();
         broken.loadFromString("value: " + value);
@@ -272,6 +272,18 @@ class ConfigParserTest {
         messages.set("command.started", broken.get("value"));
 
         assertSingleProblem(parser.parse(BundledConfig.config(), messages), "command.started: ");
+    }
+
+    @Test
+    void missingTextsAreReportedTogether() {
+        YamlConfiguration messages = BundledConfig.messages();
+        messages.set("menu", null);
+        messages.set("command.started", null);
+
+        ConfigResult result = parser.parse(BundledConfig.config(), messages);
+
+        assertSingleProblem(result, "missing texts, using defaults: command.started, menu.title, ");
+        assertTrue(result.config().messages().itemLines(MessageKey.MENU_ACTION).size() == 1);
     }
 
     @Test

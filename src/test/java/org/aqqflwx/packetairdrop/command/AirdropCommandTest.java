@@ -13,10 +13,15 @@ import org.aqqflwx.packetairdrop.event.Airdrop;
 import org.aqqflwx.packetairdrop.event.AirdropPhase;
 import org.aqqflwx.packetairdrop.event.AirdropPosition;
 import org.aqqflwx.packetairdrop.event.AirdropService;
+import org.aqqflwx.packetairdrop.event.StartResult;
+import org.aqqflwx.packetairdrop.location.AirdropLauncher;
+import org.aqqflwx.packetairdrop.location.LandingPoints;
 import org.aqqflwx.packetairdrop.loot.ItemCatalog;
 import org.aqqflwx.packetairdrop.storage.PlayerStats;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -38,6 +43,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -61,6 +67,18 @@ class AirdropCommandTest {
     private final CommandSourceStack admin = source(playerWith(USE, ADMIN));
     private final CommandSourceStack console = source(consoleSender());
 
+    private final CompletableFuture<Chunk> chunk = new CompletableFuture<>();
+    private final World world = fake(World.class, (method, args) -> switch (method) {
+        case "getName" -> "arena";
+        case "getChunkAtAsync" -> chunk;
+        default -> throw new UnsupportedOperationException(method);
+    });
+    private final Server server = fake(Server.class, (method, args) -> {
+        if (method.equals("getWorld")) {
+            return args[0].equals("arena") ? world : null;
+        }
+        throw new UnsupportedOperationException(method);
+    });
     private final TestDatabase database = new TestDatabase();
 
     @TempDir
@@ -77,13 +95,23 @@ class AirdropCommandTest {
                 folder.resolve("config.yml").toFile(), messagesFile.toFile(), logger);
         config.load();
         airdrops = new AirdropService(List.of(), logger);
-        dispatcher.getRoot().addChild(new AirdropCommand(airdrops, config, database, Runnable::run, logger).build());
+        LandingPoints points = new LandingPoints(folder.resolve("points.yml").toFile(), logger);
+        Function<AirdropPosition, StartResult> starter = position -> airdrops.start(position,
+                config.get().phases(), config.get().loot(), 42);
+        Replies replies = new Replies(config);
+        dispatcher.getRoot().addChild(AirdropCommand.builder()
+                .airdrops(airdrops).starter(starter).config(config).points(points)
+                .launcher(new AirdropLauncher(server, airdrops, starter, () -> config.get().location(), points))
+                .stats(new StatsCommand(database, Runnable::run, replies, logger))
+                .pointCommand(new PointCommand(points, replies))
+                .replies(replies).logger(logger)
+                .build().build());
     }
 
     @Test
     void adminSubcommandsAreVisibleOnlyToAdmins() {
-        assertEquals(List.of("reload", "start", "stats", "stop", "top"), visibleSubcommands(admin));
-        assertEquals(List.of("reload", "start", "stats", "stop", "top"), visibleSubcommands(console));
+        assertEquals(List.of("point", "reload", "start", "stats", "stop", "top"), visibleSubcommands(admin));
+        assertEquals(List.of("point", "reload", "start", "stats", "stop", "top"), visibleSubcommands(console));
         assertEquals(List.of("stats", "top"), visibleSubcommands(player));
     }
 
@@ -154,7 +182,7 @@ class AirdropCommandTest {
         assertEquals(0, run(console, "airdrop start here"));
 
         assertNull(airdrops.getCurrent());
-        assertEquals(List.of("[Аирдроп] Эту команду может выполнить только игрок: ивент запускается там, где он стоит"),
+        assertEquals(List.of("[Аирдроп] Эту команду может выполнить только игрок: важно место, где он стоит"),
                 replies);
     }
 
@@ -280,6 +308,58 @@ class AirdropCommandTest {
     }
 
     @Test
+    void startUsesAPointOnceItsChunkIsLoaded() throws Exception {
+        run(console, "airdrop start");
+        run(admin, "airdrop point add Spawn");
+        run(console, "airdrop start");
+        assertNull(airdrops.getCurrent());
+        run(console, "airdrop start");
+
+        chunk.complete(null);
+
+        assertEquals(new AirdropPosition("arena", -11, 64, 20), airdrops.getCurrent().getPosition());
+        assertEquals(List.of(
+                "[Аирдроп] Точек пока нет. Встаньте в нужное место и введите /airdrop point add [имя]",
+                "🌏 Аирдроп ▶ Точка Spawn добавлена. Мир arena, координаты: [-11 64 20]",
+                "[Аирдроп] Ищу подходящее место…",
+                "[Аирдроп] Место уже ищется, подождите немного",
+                "[Аирдроп] Вы запустили ивент"), replies);
+    }
+
+    @Test
+    void stopCancelsTheSearch() throws Exception {
+        run(admin, "airdrop point add spawn");
+        run(console, "airdrop start");
+        replies.clear();
+
+        assertEquals(1, run(console, "airdrop stop"));
+        chunk.complete(null);
+
+        assertNull(airdrops.getCurrent());
+        assertEquals(List.of("[Аирдроп] Поиск места отменён"), replies);
+    }
+
+    @Test
+    void managesPoints() throws Exception {
+        assertEquals(0, run(console, "airdrop point add spawn"));
+        assertEquals(1, run(admin, "airdrop point add spawn"));
+        assertEquals(0, run(admin, "airdrop point add SPAWN"));
+        assertEquals(0, run(admin, "airdrop point add a.b"));
+        replies.clear();
+
+        run(admin, "airdrop point list");
+        assertEquals(1, run(console, "airdrop point remove spawn"));
+        assertEquals(0, run(console, "airdrop point remove spawn"));
+
+        assertEquals(List.of(
+                "🌏 Аирдроп ▶ Точки падения, всего 1:",
+                "   • spawn — arena, [-11 64 20]",
+                "[Аирдроп] Точка spawn удалена",
+                "[Аирдроп] Точки spawn нет"), replies);
+        assertThrows(CommandSyntaxException.class, () -> run(player, "airdrop point list"));
+    }
+
+    @Test
     void phaseCommandIsHiddenWithoutDebug() {
         assertThrows(CommandSyntaxException.class, () -> run(admin, "airdrop phase impact"));
     }
@@ -340,6 +420,8 @@ class AirdropCommandTest {
                   entries:
                     - %s
                 storage: { type: sqlite }
+                location: { mode: points }
+                schedule: { enabled: false }
                 """.formatted(announce, String.join("\n    - ", entries)));
     }
 
@@ -352,12 +434,6 @@ class AirdropCommandTest {
     }
 
     private Player playerWith(String... permissions) {
-        World world = fake(World.class, (method, args) -> {
-            if (method.equals("getName")) {
-                return "arena";
-            }
-            throw new UnsupportedOperationException(method);
-        });
         return fake(Player.class, (method, args) -> switch (method) {
             case "hasPermission" -> Set.of(permissions).contains((String) args[0]);
             case "getWorld" -> world;
@@ -390,7 +466,7 @@ class AirdropCommandTest {
         Object answer(String method, Object[] args);
     }
 
-    private static final class TestDatabase implements AirdropCommand.StatsSource {
+    private static final class TestDatabase implements StatsCommand.Source {
 
         private final List<PlayerStats> players = new ArrayList<>();
         private RuntimeException failure;

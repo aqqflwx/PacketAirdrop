@@ -2,6 +2,7 @@ package org.aqqflwx.packetairdrop.config;
 
 import lombok.RequiredArgsConstructor;
 import org.aqqflwx.packetairdrop.event.PhaseDurations;
+import org.aqqflwx.packetairdrop.location.LocationSettings;
 import org.aqqflwx.packetairdrop.loot.IntRange;
 import org.aqqflwx.packetairdrop.loot.ItemCatalog;
 import org.aqqflwx.packetairdrop.loot.LootEntry;
@@ -10,6 +11,7 @@ import org.aqqflwx.packetairdrop.loot.Rarity;
 import org.aqqflwx.packetairdrop.message.MessageKey;
 import org.aqqflwx.packetairdrop.message.Messages;
 import org.aqqflwx.packetairdrop.render.VisualSettings;
+import org.aqqflwx.packetairdrop.schedule.ScheduleSettings;
 import org.aqqflwx.packetairdrop.storage.StorageSettings;
 import org.aqqflwx.packetairdrop.storage.StorageType;
 import org.bukkit.NamespacedKey;
@@ -33,6 +35,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.aqqflwx.packetairdrop.config.ConfigReader.describe;
+import static org.aqqflwx.packetairdrop.config.ConfigReader.isIntBetween;
+
 /**
  * Turns config.yml and messages.yml into a {@link PluginConfig}. A bad value never fails the whole config: phases,
  * visuals, rolls, storage and messages fall back to defaults, loot entries are skipped, and each case is reported with
@@ -48,8 +53,6 @@ public final class ConfigParser {
 
     private static final VisualSettings DEFAULT_VISUAL =
             new VisualSettings(96, 45, true, NamespacedKey.minecraft("crying_obsidian"));
-    private static final IntRange VIEW_DISTANCE_LIMITS = new IntRange(16, 160);
-    private static final IntRange HEIGHT_LIMITS = new IntRange(15, 100);
 
     private static final IntRange DEFAULT_ROLLS = new IntRange(5, 9);
     private static final int MAX_ENCHANTMENT_LEVEL = 255;
@@ -93,32 +96,23 @@ public final class ConfigParser {
 
     public @NotNull ConfigResult parse(@NotNull ConfigurationSection root, @NotNull ConfigurationSection texts) {
         List<String> problems = new ArrayList<>();
-        PhaseDurations phases = PhaseDurations.ofSeconds(
-                parseSeconds(root, "phases.announce", DEFAULT_ANNOUNCE_SECONDS, problems),
-                parseSeconds(root, "phases.sealed", DEFAULT_SEALED_SECONDS, problems),
-                parseSeconds(root, "phases.open", DEFAULT_OPEN_SECONDS, problems));
+        ConfigReader reader = new ConfigReader(root, problems);
+        PhaseDurations phases = parsePhases(reader);
         LootTable loot = new LootTable(parseRolls(root, problems), parseEntries(root, problems));
-        VisualSettings visual = parseVisual(root, problems);
-        StorageSettings storage = parseStorage(root, problems);
-        boolean debug = parseDebug(root, problems);
+        VisualSettings visual = parseVisual(reader);
+        LocationSettings location = LocationParser.parse(reader);
+        ScheduleSettings schedule = ScheduleParser.parse(reader);
+        StorageSettings storage = parseStorage(reader);
+        // Added later than the others and optional, so an old config is not reproached for not having it
+        boolean debug = reader.raw("debug") != null && reader.flag("debug", false);
         if (root.contains("messages")) {
             problems.add("messages: this section has moved to messages.yml and is ignored here");
         }
         List<String> textProblems = new ArrayList<>();
         Messages messages = new Messages(parseTemplates(texts, textProblems), debug);
-        return new ConfigResult(new PluginConfig(phases, visual, loot, messages, storage), Stream.concat(
+        return new ConfigResult(new PluginConfig(phases, location, schedule, visual, loot, messages, storage), Stream.concat(
                 problems.stream().map(problem -> "config.yml: " + problem),
                 textProblems.stream().map(problem -> "messages.yml: " + problem)).toList());
-    }
-
-    private int parseSeconds(ConfigurationSection root, String path, int fallback, List<String> problems) {
-        Object value = root.get(path);
-        if (isIntBetween(value, 1, MAX_PHASE_SECONDS)) {
-            return (int) value;
-        }
-        problems.add(path + ": expected seconds from 1 to " + MAX_PHASE_SECONDS + ", got " + describe(value)
-                + "; using " + fallback);
-        return fallback;
     }
 
     private IntRange parseRolls(ConfigurationSection root, List<String> problems) {
@@ -235,110 +229,58 @@ public final class ConfigParser {
         return templates;
     }
 
-    private VisualSettings parseVisual(ConfigurationSection root, List<String> problems) {
-        // A config from an older version has no such section at all: one warning is enough
-        if (root.getConfigurationSection("visual") == null) {
-            problems.add("visual: no such section; using defaults");
+    private PhaseDurations parsePhases(ConfigReader reader) {
+        return PhaseDurations.ofSeconds(
+                reader.integer("phases.announce", 1, MAX_PHASE_SECONDS, DEFAULT_ANNOUNCE_SECONDS),
+                reader.integer("phases.sealed", 1, MAX_PHASE_SECONDS, DEFAULT_SEALED_SECONDS),
+                reader.integer("phases.open", 1, MAX_PHASE_SECONDS, DEFAULT_OPEN_SECONDS));
+    }
+
+    private VisualSettings parseVisual(ConfigReader reader) {
+        if (!reader.hasSection("visual", "using defaults")) {
             return DEFAULT_VISUAL;
         }
-        Object wave = root.get("visual.ground-wave");
-        if (!(wave instanceof Boolean)) {
-            problems.add("visual.ground-wave: expected true or false, got " + describe(wave) + "; using "
-                    + DEFAULT_VISUAL.groundWave());
-        }
-        Object blockName = root.get("visual.shard-block");
+        Object blockName = reader.raw("visual.shard-block");
         NamespacedKey block = parseKey(blockName);
         if (block == null || !items.hasBlock(block)) {
-            problems.add("visual.shard-block: unknown or not solid block " + describe(blockName) + "; using "
-                    + DEFAULT_VISUAL.shardBlock().getKey());
+            reader.report("visual.shard-block", "a solid block", blockName, DEFAULT_VISUAL.shardBlock().getKey());
             block = DEFAULT_VISUAL.shardBlock();
         }
         return new VisualSettings(
-                parseBlocks(root, "visual.view-distance", VIEW_DISTANCE_LIMITS, DEFAULT_VISUAL.viewDistance(), problems),
-                parseBlocks(root, "visual.height", HEIGHT_LIMITS, DEFAULT_VISUAL.height(), problems),
-                wave instanceof Boolean enabled ? enabled : DEFAULT_VISUAL.groundWave(),
+                reader.integer("visual.view-distance", 16, 160, DEFAULT_VISUAL.viewDistance()),
+                reader.integer("visual.height", 15, 100, DEFAULT_VISUAL.height()),
+                reader.flag("visual.ground-wave", DEFAULT_VISUAL.groundWave()),
                 block);
     }
 
-    private int parseBlocks(ConfigurationSection root, String path, IntRange limits, int fallback,
-                            List<String> problems) {
-        Object value = root.get(path);
-        if (isIntBetween(value, limits.min(), limits.max())) {
-            return (int) value;
-        }
-        problems.add(path + ": expected blocks from " + limits.min() + " to " + limits.max() + ", got "
-                + describe(value) + "; using " + fallback);
-        return fallback;
-    }
-
-    private StorageSettings parseStorage(ConfigurationSection root, List<String> problems) {
-        if (root.getConfigurationSection("storage") == null) {
-            problems.add("storage: no such section; using defaults");
+    private StorageSettings parseStorage(ConfigReader reader) {
+        if (!reader.hasSection("storage", "using defaults")) {
             return DEFAULT_STORAGE;
         }
         // The other settings are not used with SQLite, so there is no point in complaining about them
-        return parseStorageType(root, problems) == StorageType.POSTGRESQL
-                ? parsePostgresql(root, problems) : DEFAULT_STORAGE;
-    }
-
-    private StorageType parseStorageType(ConfigurationSection root, List<String> problems) {
-        Object value = root.get("storage.type");
-        for (StorageType type : StorageType.values()) {
-            if (type.name().equalsIgnoreCase(String.valueOf(value))) {
-                return type;
-            }
+        if (reader.choice("storage.type", DEFAULT_STORAGE.type()) == StorageType.SQLITE) {
+            return DEFAULT_STORAGE;
         }
-        problems.add("storage.type: expected sqlite or postgresql, got " + describe(value) + "; using sqlite");
-        return DEFAULT_STORAGE.type();
-    }
-
-    private StorageSettings parsePostgresql(ConfigurationSection root, List<String> problems) {
         return new StorageSettings(StorageType.POSTGRESQL,
-                parseText(root, "storage.postgresql.host", DEFAULT_STORAGE.host(), problems),
-                parseNumber(root, "storage.postgresql.port", MAX_PORT, DEFAULT_STORAGE.port(), problems),
-                parseText(root, "storage.postgresql.database", DEFAULT_STORAGE.database(), problems),
-                parseText(root, "storage.postgresql.username", DEFAULT_STORAGE.username(), problems),
-                parsePassword(root, problems),
-                parseNumber(root, "storage.postgresql.pool-size", MAX_POOL_SIZE, DEFAULT_STORAGE.poolSize(), problems));
-    }
-
-    private String parseText(ConfigurationSection root, String path, String fallback, List<String> problems) {
-        Object value = root.get(path);
-        if (value instanceof String text && !text.isBlank()) {
-            return text;
-        }
-        problems.add(path + ": expected text, got " + describe(value) + "; using " + fallback);
-        return fallback;
-    }
-
-    private int parseNumber(ConfigurationSection root, String path, int max, int fallback, List<String> problems) {
-        Object value = root.get(path);
-        if (isIntBetween(value, 1, max)) {
-            return (int) value;
-        }
-        problems.add(path + ": expected a number from 1 to " + max + ", got " + describe(value) + "; using " + fallback);
-        return fallback;
+                reader.text("storage.postgresql.host", DEFAULT_STORAGE.host()),
+                reader.integer("storage.postgresql.port", 1, MAX_PORT, DEFAULT_STORAGE.port()),
+                reader.text("storage.postgresql.database", DEFAULT_STORAGE.database()),
+                reader.text("storage.postgresql.username", DEFAULT_STORAGE.username()),
+                parsePassword(reader),
+                reader.integer("storage.postgresql.pool-size", 1, MAX_POOL_SIZE, DEFAULT_STORAGE.poolSize()));
     }
 
     /** Never puts the value into a problem: problems go to the log. */
-    private String parsePassword(ConfigurationSection root, List<String> problems) {
+    private String parsePassword(ConfigReader reader) {
         String fromEnvironment = environment.apply(PASSWORD_VARIABLE);
         if (fromEnvironment != null && !fromEnvironment.isEmpty()) {
             return fromEnvironment;
         }
-        if (root.get("storage.postgresql.password") instanceof String password) {
+        if (reader.raw("storage.postgresql.password") instanceof String password) {
             return password;
         }
-        problems.add("storage.postgresql.password: expected text in quotes; using an empty password");
+        reader.report("storage.postgresql.password: expected text in quotes; using an empty password");
         return DEFAULT_STORAGE.password();
-    }
-
-    private boolean parseDebug(ConfigurationSection root, List<String> problems) {
-        Object value = root.get("debug");
-        if (value != null && !(value instanceof Boolean)) {
-            problems.add("debug: expected true or false, got " + describe(value) + "; using false");
-        }
-        return Boolean.TRUE.equals(value);
     }
 
     private static NamespacedKey parseKey(Object value) {
@@ -362,13 +304,5 @@ public final class ConfigParser {
             }
         }
         return null;
-    }
-
-    private static boolean isIntBetween(Object value, int min, int max) {
-        return value instanceof Integer number && number >= min && number <= max;
-    }
-
-    private static String describe(Object value) {
-        return value == null ? "nothing" : "'" + value + "'";
     }
 }

@@ -332,6 +332,8 @@ class ConfigParserTest {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.loadFromString("""
                 phases: { announce: 10, sealed: %s, open: 30 }
+                location: { mode: points }
+                schedule: { enabled: false }
                 visual: { view-distance: 64, height: 30, ground-wave: false, shard-block: STONE }
                 loot:
                   rolls: { min: %s, max: %s }

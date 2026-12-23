@@ -31,7 +31,13 @@ command:
   started: 'Вы запустили ивент'
   already-running: '<#FF6B6B>Ивент уже идёт'
   no-loot: '<#FF6B6B>Ивент не запущен: в config.yml нет ни одной годной записи лута'
-  only-player: '<#FF6B6B>Эту команду может выполнить только игрок: ивент запускается там, где он стоит'
+  searching: 'Ищу подходящее место…'
+  already-searching: '<#FF6B6B>Место уже ищется, подождите немного'
+  search-cancelled: 'Поиск места отменён'
+  no-place: '<#FF6B6B>Подходящее место не нашлось. Увеличьте радиус или max-attempts в config.yml'
+  no-world: '<#FF6B6B>Мир не загружен. Проверьте раздел location в config.yml и файл points.yml'
+  no-points: '<#FF6B6B>Точек пока нет. Встаньте в нужное место и введите /airdrop point add [имя]'
+  only-player: '<#FF6B6B>Эту команду может выполнить только игрок: важно место, где он стоит'
   stopped: 'Вы остановили ивент'
   nothing-to-stop: '<#FF6B6B>Останавливать нечего: ивента нет'
   stats: 'Статистика <player>: предметов <#FFD54F><items></#FFD54F>, из них легендарных <#FFD54F><legendary></#FFD54F>'
@@ -50,6 +56,17 @@ command:
   reload-problems: '<#FF6B6B>Что не так в файлах, написано в консоли'
   reload-running: 'Идущий ивент закончится на старых настройках'
   reload-failed: '<#FF6B6B>Файл не прочитан, работают прежние настройки. <error>'
+
+# Точки падения. Во всех текстах есть <name>, в added и list-line — ещё <world> и <position>
+point:
+  added: 'Точка <#FFD54F><name></#FFD54F> добавлена. Мир <world>, координаты: <#FFD54F>[<position>]</#FFD54F>'
+  removed: 'Точка <#FFD54F><name></#FFD54F> удалена'
+  exists: '<#FF6B6B>Точка <name> уже есть. Сначала удалите её: /airdrop point remove <name>'
+  unknown: '<#FF6B6B>Точки <name> нет'
+  bad-name: '<#FF6B6B>В имени точки можно использовать латиницу, цифры, _ и -, не больше 32 символов'
+  failed: '<#FF6B6B>Не получилось изменить points.yml. <error>'
+  list-header: 'Точки падения, всего <#FFD54F><count></#FFD54F>:'
+  list-line: '   <#B388FF>• <#FFD54F><name> <dark_gray>— <#ECE9F5><world>, <#FFD54F>[<position>]'
 
 # Меню капсулы. Под каждой иконкой случайная награда, до клика её не узнать
 menu:

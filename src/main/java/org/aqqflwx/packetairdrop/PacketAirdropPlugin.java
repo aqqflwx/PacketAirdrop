@@ -10,6 +10,7 @@ import org.aqqflwx.packetairdrop.command.Replies;
 import org.aqqflwx.packetairdrop.command.StatsCommand;
 import org.aqqflwx.packetairdrop.config.ConfigHolder;
 import org.aqqflwx.packetairdrop.config.ConfigParser;
+import org.aqqflwx.packetairdrop.config.PluginConfig;
 import org.aqqflwx.packetairdrop.event.AirdropPosition;
 import org.aqqflwx.packetairdrop.event.AirdropService;
 import org.aqqflwx.packetairdrop.event.StartResult;
@@ -101,6 +102,14 @@ public final class PacketAirdropPlugin extends JavaPlugin {
                 .build();
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(command.build(), "Ивент «Аирдроп»"));
+
+        printBanner(config.get());
+    }
+
+    private void printBanner(PluginConfig config) {
+        StartupBanner.lines(getPluginMeta().getVersion(), getServer().getName() + " " + getServer().getMinecraftVersion(),
+                config.storage().type(), config.loot().entries().size())
+                .forEach(getServer().getConsoleSender()::sendMessage);
     }
 
     private StatsCommand.Source statsSource() {
